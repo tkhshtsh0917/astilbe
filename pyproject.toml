@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "astilbe"
+version = "0.0.0"
+description = "Training recipes and measurements for Japanese multi-vector (late-interaction) retrieval models"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+  "torch>=2.6,<3",
+  "sentence-transformers[train]>=6.3,<7",
+  "datasets>=3,<6",
+]
+
+[project.urls]
+Repository = "https://github.com/tkhshtsh0917/astilbe"
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.14", "mypy==2.4.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["astilbe*"]
+
+[tool.setuptools.package-data]
+astilbe = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.mypy]
+files = ["src/astilbe", "tests", "scripts"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+no_implicit_optional = true
+follow_imports = "silent"
+
+[[tool.mypy.overrides]]
+module = ["datasets.*", "transformers.*", "sentence_transformers.*"]
+ignore_missing_imports = true
