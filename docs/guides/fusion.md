@@ -11,11 +11,12 @@ The fused score adds a weighted, scaled sparse score to the multi-vector score:
 ## With the published models
 
 ```python
+# query_texts and document_texts as in Use the model
 from muscari.evaluation.models import load_model  # pip install "muscari[retrieval]>=1.0,<2"
 from sentence_transformers import MultiVectorEncoder
 
 multi = MultiVectorEncoder("tkhshtsh0917/astilbe-ja-310m", similarity_fn_name="meanmaxsim")
-sparse = load_model("tkhshtsh0917/muscari-ja-310m-sae")
+sparse = load_model("tkhshtsh0917/muscari-ja-310m-sae", max_seq_length=512)  # both models read documents at 512 tokens
 
 m = multi.similarity(multi.encode_query(query_texts), multi.encode_document(document_texts))
 z = sparse.similarity(
@@ -30,10 +31,11 @@ scores = m + 0.1 * z
 
 ## Choosing the weights
 
-`astilbe fuse select` tries every arm on the given sets, from the score matrices of [Score from stored vectors](stored-vectors.md), and keeps the weights with the best mean nDCG@10 over the sets, preferring the smaller weights when two choices differ by less than 0.001. `astilbe fuse apply` scores each set once with the chosen weights.
+`astilbe fuse select` tries every arm on the given sets (for the published weights, the two selection sets and the dev split of MultiLongDoc, as in [The steps behind the figures](../reproduce.md#development-sets-weights-and-compression-arms)), from the score matrices of [Score from stored vectors](stored-vectors.md), and keeps the weights with the best mean nDCG@10 over the sets, preferring the smaller weights when two choices differ by less than 0.001. `astilbe fuse apply` scores each set once with the chosen weights.
 
 ```bash
-astilbe fuse select --out out/fusion-dev.json dev-ft7=sets/dev-ft7:scores/dev-ft7 dev-jagov=sets/dev-jagov:scores/dev-jagov
+astilbe fuse select --out out/fusion-dev.json dev-ft7=sets/dev-ft7:scores/dev-ft7 \
+  dev-jagov=sets/dev-jagov:scores/dev-jagov dev-long=sets/dev-long:scores/dev-long
 astilbe fuse apply --selected out/fusion-dev.json --out out/fusion/512-JaGovFaqsRetrieval.json \
   512-JaGovFaqsRetrieval=sets/JaGovFaqsRetrieval:scores/512-JaGovFaqsRetrieval
 ```
