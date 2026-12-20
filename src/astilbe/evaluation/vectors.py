@@ -54,7 +54,7 @@ def summary(values: list[int]) -> dict[str, float]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """``astilbe vectors``: writes vectors per document and their bytes for each corpus."""
+    """``astilbe vectors``: writes the token counts per document of each corpus and the vectors kept on a sample."""
     parser = argparse.ArgumentParser(
         prog="astilbe vectors",
         description=__doc__,

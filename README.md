@@ -1,15 +1,18 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tkhshtsh0917/astilbe/main/assets/wordmark-dark.svg">
-    <img alt="astilbe" src="https://raw.githubusercontent.com/tkhshtsh0917/astilbe/main/assets/wordmark.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
+    <img alt="astilbe" src="assets/wordmark.svg">
   </picture>
 </h1>
 
 **Japanese multi-vector retrieval, built on Sentence Transformers.**
 
 [![checks](https://github.com/tkhshtsh0917/astilbe/actions/workflows/ci.yml/badge.svg)](https://github.com/tkhshtsh0917/astilbe/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-tkhshtsh0917.github.io%2Fastilbe-c2306e)](https://tkhshtsh0917.github.io/astilbe/)
 [![model](https://img.shields.io/badge/model-astilbe--ja--310m-c2306e)](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**Documentation: <https://tkhshtsh0917.github.io/astilbe/>**
 
 Training and measurement code for Japanese multi-vector (late-interaction, ColBERT-style) retrieval models, built with the `MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
 
@@ -74,7 +77,7 @@ mise run setup
 mise run check
 ```
 
-`mise run check` formats, lints, type-checks, runs the tests and scans the tracked files and the Git history for secrets. The checks do not download models or datasets: the tests build tiny random models locally and do not need a GPU.
+`mise run check` formats, lints, type-checks, runs the tests, builds the documentation site and scans the tracked files and the Git history for secrets. The checks do not download models or datasets: the tests build tiny random models locally and do not need a GPU.
 
 ## License
 

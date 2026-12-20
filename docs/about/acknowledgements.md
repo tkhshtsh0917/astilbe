@@ -1,0 +1,18 @@
+# Acknowledgements
+
+- [Sentence Transformers](https://sbert.net/), whose `MultiVectorEncoder` and trainer the model and the training use.
+- The ruri-v3 models of Nagoya University: [ruri-v3-pt-310m](https://huggingface.co/cl-nagoya/ruri-v3-pt-310m), the encoder; [ruri-v3-reranker-310m](https://huggingface.co/cl-nagoya/ruri-v3-reranker-310m), the teacher; [ruri-v3-310m](https://huggingface.co/cl-nagoya/ruri-v3-310m), which mined the negatives; and [ruri-v3-dataset-ft](https://huggingface.co/datasets/cl-nagoya/ruri-v3-dataset-ft).
+- [hpprc/mqa-ja](https://huggingface.co/datasets/hpprc/mqa-ja) and [hotchpotch/JFWIR](https://huggingface.co/datasets/hotchpotch/JFWIR) for the web FAQ and web page rows.
+- [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m), whose published settings the training follows.
+- [MTEB](https://github.com/embeddings-benchmark/mteb) and JMTEB for the evaluation.
+- [muscari](https://github.com/tkhshtsh0917/muscari), for the data steps, the sparse model and the design of this project's assets.
+
+## Research background
+
+- Khattab and Zaharia, [ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT](https://arxiv.org/abs/2004.12832), SIGIR 2020.
+- Santhanam et al., [ColBERTv2: Effective and Efficient Retrieval via Lightweight Late Interaction](https://arxiv.org/abs/2112.01488), NAACL 2022.
+- Clavié, Chaffin and Adams, [Reducing the Footprint of Multi-Vector Retrieval with Minimal Performance Impact via Token Pooling](https://arxiv.org/abs/2409.14683), 2024.
+- Cormack, Clarke and Büttcher, Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods, SIGIR 2009.
+- Erker et al., Recursive Dense Retrieval, [arXiv 2612.18472](https://arxiv.org/abs/2612.18472).
+
+The licenses of the models and datasets are those their cards list; [NOTICE](https://github.com/tkhshtsh0917/astilbe/blob/main/NOTICE.md) has the attribution of this repository.

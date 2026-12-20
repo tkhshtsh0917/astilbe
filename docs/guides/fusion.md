@@ -1,0 +1,55 @@
+# Fuse with a sparse model
+
+The fused score adds a weighted, scaled sparse score to the multi-vector score:
+
+> score = m + λ × c + μ × z
+
+- m: the multi-vector model's MaxSim divided by the number of the query's tokens (`similarity_fn_name="meanmaxsim"` in Sentence Transformers).
+- c: a dense model's cosine.
+- z: a sparse model's dot product, divided by the largest such score of the query over the documents searched.
+
+## With the published models
+
+```python
+from muscari.evaluation.models import load_model  # pip install "muscari[retrieval]>=1.0,<2"
+from sentence_transformers import MultiVectorEncoder
+
+multi = MultiVectorEncoder("tkhshtsh0917/astilbe-ja-310m", similarity_fn_name="meanmaxsim")
+sparse = load_model("tkhshtsh0917/muscari-ja-310m-sae")
+
+m = multi.similarity(multi.encode_query(query_texts), multi.encode_document(document_texts))
+z = sparse.similarity(
+    sparse.encode_query(query_texts, max_active_dims=64),
+    sparse.encode_document(document_texts, max_active_dims=256),
+)
+z = z / z.max(dim=1, keepdim=True).values.clamp(min=1e-12)
+scores = m + 0.1 * z
+```
+
+μ = 0.1 was chosen on three development sets; the model card has what it gave on the test sets. z was scaled over the whole corpus; with a first stage that returns candidates, scaling over the candidates instead was not measured.
+
+## Choosing the weights
+
+`astilbe fuse select` tries every arm on the given sets, from the score matrices of [Score from stored vectors](stored-vectors.md), and keeps the weights with the best mean nDCG@10 over the sets, preferring the smaller weights when two choices differ by less than 0.001. `astilbe fuse apply` scores each set once with the chosen weights.
+
+```bash
+astilbe fuse select --out out/fusion-dev.json dev-ft7=sets/dev-ft7:scores/dev-ft7 dev-jagov=sets/dev-jagov:scores/dev-jagov
+astilbe fuse apply --selected out/fusion-dev.json --out out/fusion/512-JaGovFaqsRetrieval.json \
+  512-JaGovFaqsRetrieval=sets/JaGovFaqsRetrieval:scores/512-JaGovFaqsRetrieval
+```
+
+| Arm | Score | Weights tried |
+| --- | --- | --- |
+| `multi`, `dense`, `sparse`, `multi-idf` | one model alone (`multi-idf` with IDF weights on the query tokens) | |
+| `mv+d` | m + λ c | λ in 0, 0.25, 0.5, 0.75, 1, 1.5, 2 |
+| `mv+s` | m + μ z | μ in 0, 0.1, 0.2, 0.3, 0.5, 1 |
+| `d+s` | c + μ z | μ as above |
+| `mv+d+s` | m + λ c + μ z | both grids |
+| `rrf` | reciprocal rank fusion of m, c and z, k = 60 | untuned, recorded only |
+| `rdr` | the readout of Recursive Dense Retrieval: each list's top 200 softmaxed at temperature 0.05, averaged | untuned, recorded only |
+
+A scores folder holds `multi.npy`, `dense.npy`, `sparse.npy` and, optionally, `multi-idf.npy`; when `select` had `multi-idf.npy`, every set given to `apply` needs it too.
+
+## On the test sets
+
+`astilbe fusion-summary` takes the `apply` results of the 11 retrieval tasks at 512 tokens (sets named `512-TASK`) and the 5 long sets at 8,192 (`8192-TASK`), and reports each arm's means (M_main and M_long) and three judgements fixed before the run. A gain counts as "above" when it is at least 0.01 and larger than the spread over training seeds (0.0028 for M_main, 0.0087 for M_long).

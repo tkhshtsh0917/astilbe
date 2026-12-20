@@ -1,0 +1,99 @@
+/* The colours of an astilbe: rose plumes. */
+:root {
+  --astilbe-deep: #7d1d49;
+  --astilbe: #c2306e;
+  --astilbe-light: #f7a8c8;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--astilbe);
+  --md-primary-fg-color--light: var(--astilbe-light);
+  --md-primary-fg-color--dark: var(--astilbe-deep);
+  --md-accent-fg-color: #d9467f;
+  --md-typeset-a-color: #b02a63;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 330;
+  --md-primary-fg-color: var(--astilbe-deep);
+  --md-primary-fg-color--light: var(--astilbe);
+  --md-primary-fg-color--dark: #5a1434;
+  --md-accent-fg-color: #ff9ec5;
+  --md-typeset-a-color: #ff9ec5;
+}
+
+/* The header keeps the astilbe gradient in both schemes, so its text is always light. */
+.md-header {
+  --md-default-fg-color: #ffffff;
+  --md-default-fg-color--light: rgba(255, 255, 255, 0.72);
+  --md-default-fg-color--lighter: rgba(255, 255, 255, 0.32);
+  --md-default-fg-color--lightest: rgba(255, 255, 255, 0.14);
+  --md-default-bg-color--light: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(90deg, var(--astilbe-deep) 0%, var(--astilbe) 60%, #d9467f 100%);
+}
+
+.md-typeset h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Landing page */
+.md-typeset .hero {
+  margin: 0 0 1.6rem;
+  padding: 2.4rem 2rem;
+  border-radius: 0.8rem;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 85% 20%, rgba(247, 168, 200, 0.55), transparent 45%),
+    linear-gradient(135deg, var(--astilbe-deep) 0%, var(--astilbe) 70%, #dc5a8e 100%);
+}
+
+.md-typeset .hero h1 {
+  margin: 0 0 0.4rem;
+  color: #ffffff;
+  font-size: 2.6rem;
+}
+
+.md-typeset .hero p {
+  max-width: 44rem;
+  margin: 0.4rem 0;
+  font-size: 1.05rem;
+  opacity: 0.95;
+}
+
+.md-typeset .hero a:not(.md-button) {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.md-typeset .hero .md-button {
+  margin: 1rem 0.5rem 0 0;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.md-typeset .hero .md-button--primary {
+  color: var(--astilbe-deep);
+  background-color: #ffffff;
+  border-color: #ffffff;
+}
+
+.md-typeset .grid.cards > ul > li {
+  border-radius: 0.6rem;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+
+.md-typeset .grid.cards a {
+  text-decoration: none;
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--astilbe-light);
+  box-shadow: 0 0.4rem 1.2rem rgba(194, 48, 110, 0.18);
+  transform: translateY(-2px);
+}
+
+.md-typeset table:not([class]) th {
+  background-color: rgba(194, 48, 110, 0.08);
+}

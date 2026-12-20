@@ -9,7 +9,7 @@ HF_HUB_OFFLINE = "1"
 
 [tasks.setup]
 description = "Install the exact development environment"
-run = "uv sync --locked --group dev --all-extras"
+run = "uv sync --locked --group dev --group docs --all-extras"
 
 [tasks.format]
 run = "uv run --frozen --no-sync ruff format src tests scripts assets/scripts"
@@ -30,6 +30,14 @@ run = "uv run --frozen --no-sync pytest -q"
 description = "Check the tracked files for local paths, then scan them and the Git history for secrets"
 run = "uv run --frozen --no-sync python scripts/check_public.py"
 
+[tasks.docs]
+description = "Build the documentation site into site/, failing on any warning"
+run = "uv run --frozen --no-sync python scripts/build_docs.py"
+
+[tasks.docs-serve]
+description = "Serve the documentation locally with live reload"
+run = "uv run --frozen --no-sync zensical serve"
+
 [tasks.check]
 description = "Run the same quality gates locally and in CI"
 run = [
@@ -37,5 +45,6 @@ run = [
   "mise run lint",
   "mise run typecheck",
   "mise run test",
+  "mise run docs",
   "mise run secrets",
 ]
