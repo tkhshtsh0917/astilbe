@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 
-# Tests never reach the Hub (also when run without mise, which sets the same variable) and run on the CPU.
+# Tests never reach the Hub (also when run without mise, which sets the same variable) and never use a CUDA GPU.
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 

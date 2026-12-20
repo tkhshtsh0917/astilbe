@@ -91,7 +91,7 @@ def test_rows_are_shuffled_by_the_seed_and_carry_the_teacher_scores(tiny: dict[s
 
 
 def test_terms_equal_the_built_in_losses(tiny: dict[str, Path]) -> None:
-    model = MultiVectorEncoder(str(tiny["encoder"])).eval()
+    model = MultiVectorEncoder(str(tiny["encoder"]), device="cpu").eval()  # the collated batch stays on the CPU
     rows = training_rows(tiny["rows"], 6, 0)
     prompts = {"query": train.QUERY_PROMPT, **{name: train.DOCUMENT_PROMPT for name in DOCUMENT_COLUMNS}}
     collator = MultiVectorEncoderDataCollator(

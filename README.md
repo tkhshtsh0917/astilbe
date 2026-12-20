@@ -63,7 +63,7 @@ mise run setup
 mise run check
 ```
 
-`mise run check` formats, lints, type-checks, runs the tests and scans the tracked files and the Git history for secrets. The checks do not download models or datasets: the tests build tiny random models locally and run on the CPU.
+`mise run check` formats, lints, type-checks, runs the tests and scans the tracked files and the Git history for secrets. The checks do not download models or datasets: the tests build tiny random models locally and do not need a GPU.
 
 ## License
 
