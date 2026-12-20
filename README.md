@@ -1,12 +1,57 @@
 # astilbe
 
-Training recipes and measurements for Japanese multi-vector (late-interaction) retrieval models, built with the `MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
+Training and measurement code for Japanese multi-vector (late-interaction, ColBERT-style) retrieval models, built with the `MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
 
-A multi-vector model keeps one vector per token and scores a query against a document by matching each query token with its best document token. This repository trains such a model for Japanese and measures it against dense and learned sparse models that share its backbone, its training data and its teacher, so that the differences come from the shape of the representation.
+A multi-vector model keeps one vector per token and scores a query against a document by matching each query token with its best document token (MaxSim). This repository holds the code that trained and measured [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m): the training loss and loop, the choice of the loss and of the checkpoint, the JMTEB-lite runs, and the scoring of fusion with a sparse model and of compressed document vectors.
 
-## Status
+## Install
 
-Nothing is trained or measured yet. The repository holds the project settings only.
+```bash
+pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.1.0"
+```
+
+| Extra | For | Adds |
+| --- | --- | --- |
+| `eval` | `astilbe jmteb`, `vectors`, `sets export` | `mteb==2.28.9` |
+| `fusion` | encoding with the sparse model muscari-ja-310m-sae | `muscari[retrieval]>=1,<2` |
+| `phrases` | the bunsetsu-like pooling arm of `astilbe compress` | `fugashi`, `unidic-lite` |
+
+The published figures were made with Python 3.12, PyTorch 2.15.0, transformers 5.27.1, Sentence Transformers 6.3.0 and MTEB 2.28.9 on RTX 4090 GPUs, and muscari 1.0.0 for the sparse model; the values taken from muscari's own measurements were made with MTEB 2.27.37.
+
+## Commands
+
+Every step is a subcommand of `astilbe`; `astilbe <subcommand> --help` describes its options.
+
+| Step | Subcommands |
+| --- | --- |
+| Training | `train` |
+| Choosing the loss and the checkpoint | `selection-score`, `choose-loss`, `choose-checkpoint` |
+| JMTEB-lite | `jmteb`, `jmteb-summary`, `jmteb-long`, `vectors`, `stanford-copy` |
+| Scoring from stored vectors | `sets`, `encode`, `score`, `parts`, `scoring-check` |
+| Fusion with a sparse model | `fuse`, `fusion-summary` |
+| Smaller indexes | `compress`, `compression-summary` |
+
+[docs/reproduce.md](docs/reproduce.md) gives the commands behind each figure of the model card, in order, with the values they gave.
+
+## Where the recipe comes from
+
+| Part | Source | This project's choice |
+| --- | --- | --- |
+| Late interaction (MaxSim over token vectors, a 128-dimensional projection) | ColBERT (Khattab and Zaharia, SIGIR 2020) | |
+| Distilling a cross-encoder's scores into the model | ColBERTv2 (Santhanam et al., NAACL 2022) | teacher cl-nagoya/ruri-v3-reranker-310m |
+| In-batch contrastive term plus KL to the teacher; learning rates, lengths | the training settings published with [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m) | teacher temperature 4 (2 there), chosen by pilot runs |
+| Dense model of the same rows | | mean pooling, cosine scores scaled by 20 in both terms |
+| Fusion: reciprocal rank fusion | Cormack, Clarke and Büttcher, SIGIR 2009 (k = 60) | recorded only |
+| Fusion: readout over several score lists | Recursive Dense Retrieval (Erker et al., arXiv 2612.18472) | recorded only |
+| Fusion: weighted sum of scores | | the multi-vector mean MaxSim plus a weight times the sparse score divided by its query's best |
+| Token pooling by clustering | Clavié, Chaffin and Adams (arXiv 2409.14683) | our own implementation: Ward linkage within windows of 512 tokens |
+| int8 and sign-bit vectors | | one scale per vector; signs at unit length |
+
+The training data, the teacher scores and the selection sets are those of muscari's data steps (below).
+
+## Data
+
+The training file and the two selection sets are built by the data steps of [muscari](https://github.com/tkhshtsh0917/muscari) v1.0.0 (`examples/muscari_ja_data`); this repository does not copy them. See [docs/reproduce.md](docs/reproduce.md#1-data).
 
 ## Development
 
@@ -18,7 +63,7 @@ mise run setup
 mise run check
 ```
 
-`mise run check` formats, lints, type-checks, runs the tests and scans the tracked files and the Git history for secrets. The checks do not download models or datasets.
+`mise run check` formats, lints, type-checks, runs the tests and scans the tracked files and the Git history for secrets. The checks do not download models or datasets: the tests build tiny random models locally and run on the CPU.
 
 ## License
 
