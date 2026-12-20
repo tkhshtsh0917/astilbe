@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Training recipes and measurements for Japanese multi-vector (late-interaction) retrieval models"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE.md"]
 requires-python = ">=3.11"
 dependencies = [
   "torch>=2.6,<3",
@@ -54,7 +54,7 @@ line-length = 120
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
 [tool.mypy]
-files = ["src/astilbe", "tests", "scripts"]
+files = ["src/astilbe", "assets/scripts", "tests", "scripts"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 warn_unused_ignores = true

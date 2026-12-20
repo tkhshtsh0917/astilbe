@@ -1,4 +1,15 @@
-# astilbe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tkhshtsh0917/astilbe/main/assets/wordmark-dark.svg">
+    <img alt="astilbe" src="https://raw.githubusercontent.com/tkhshtsh0917/astilbe/main/assets/wordmark.svg">
+  </picture>
+</h1>
+
+**Japanese multi-vector retrieval, built on Sentence Transformers.**
+
+[![checks](https://github.com/tkhshtsh0917/astilbe/actions/workflows/ci.yml/badge.svg)](https://github.com/tkhshtsh0917/astilbe/actions/workflows/ci.yml)
+[![model](https://img.shields.io/badge/model-astilbe--ja--310m-c2306e)](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Training and measurement code for Japanese multi-vector (late-interaction, ColBERT-style) retrieval models, built with the `MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
 
@@ -67,4 +78,4 @@ mise run check
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md); the changes of each release are in [CHANGELOG.md](CHANGELOG.md).
