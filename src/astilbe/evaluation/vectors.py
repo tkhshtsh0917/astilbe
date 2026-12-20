@@ -25,8 +25,9 @@ def corpora(name: str) -> list[tuple[str, list[str]]]:
     """``(split, documents)`` for each evaluated split of a task, restricted to Japanese as JMTEB-lite."""
     task = mteb.get_tasks(tasks=[name], languages=["jpn"])[0]
     task.load_data()
+    dataset: Any = task.dataset  # filled by load_data
     found = []
-    for subset, splits in task.dataset.items():
+    for subset, splits in dataset.items():
         for split in task.eval_splits:
             corpus = splits[split]["corpus"]
             texts = [(str(row.get("title") or "") + " " + str(row["text"])).strip() for row in corpus]

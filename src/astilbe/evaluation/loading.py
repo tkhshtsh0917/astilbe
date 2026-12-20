@@ -60,6 +60,7 @@ def load_dense(name: str, revision: str | None, length: int) -> tuple[Any, dict[
     """MTEB's own entry for a dense model, or a local directory as it is, in float32 with ``length`` tokens."""
     import mteb  # the ``eval`` extra; imported here so that the multi-vector path does not need it
 
+    wrapper: Any  # a Sentence Transformers wrapper of MTEB either way
     if Path(name).is_dir():
         wrapper = mteb.SentenceTransformerEncoderWrapper(name, device="cuda", model_kwargs={"dtype": torch.float32})
     else:
