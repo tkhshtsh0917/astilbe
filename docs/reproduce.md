@@ -15,9 +15,9 @@ This page gives the commands behind each figure of the [model card](https://hugg
 ## 0. Environment
 
 ```bash
+git clone --branch v0.2.0 https://github.com/tkhshtsh0917/astilbe && cd astilbe
 uv venv --python 3.12 && source .venv/bin/activate
-uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 \
-  "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.0"
+uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 ".[eval,fusion,phrases]"
 export TOKENIZERS_PARALLELISM=false
 export USE_HUB_KERNELS=0
 
@@ -27,9 +27,11 @@ RUNS=runs
 OUT=out
 ```
 
+Every command below runs in this folder, unless it says otherwise.
+
 Notes on this setup:
 
-- **`USE_HUB_KERNELS=0`**: this turns off transformers' kernels from the Hub. It was set for training, for the seeds' evaluation and for encoding the stored vectors. It was not set for the other JMTEB runs. Whether it changes any value has not been checked.
+- **`USE_HUB_KERNELS=0`**: this turns off transformers' kernels from the Hub. It was set for training, for the JMTEB runs of this model at all three seeds and for encoding the stored vectors. It was not set for the JMTEB runs of the other models. Whether it changes any value has not been checked.
 - **Hardware**: every GPU step ran on one RTX 4090. Training took about 2.5 seconds per step at 32 rows.
 - **Paths and outputs**:
   - Pass relative paths: outputs record the paths they are given.
@@ -42,10 +44,9 @@ The training file and the selection sets come from the data steps of [muscari v1
 
 ```bash
 git clone --branch v1.0.0 https://github.com/tkhshtsh0917/muscari
-cd muscari
-python examples/muscari_ja_data fetch "$ROOT"
-python examples/muscari_ja_data sets "$ROOT/datasets" "$WORK/sets"
-python examples/muscari_ja_data pairs "$ROOT/datasets" "$WORK/sets" "$WORK/data"
+python muscari/examples/muscari_ja_data fetch "$ROOT"
+python muscari/examples/muscari_ja_data sets "$ROOT/datasets" "$WORK/sets"
+python muscari/examples/muscari_ja_data pairs "$ROOT/datasets" "$WORK/sets" "$WORK/data"
 # then mine, score and assemble, as in that README
 ```
 
@@ -129,8 +130,11 @@ With the temperature and the step kept, the contrastive term was then taken out 
 | contrastive term with weight 1 | 0.7736 | 0.8129 | 0.7342 |
 | contrastive term with weight 0 | **0.7880** | 0.8129 | 0.7631 |
 
-- **How it was chosen**: it was one of five changes tried at seed 42; the others were a lower learning rate, training the projection alone first, and leaving out the mqa-ja or the JFWIR rows. The rules were fixed before each run. This one was confirmed at seeds 43 and 44, and leaving out either source on top of it did not improve it.
-- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. The last share their documents with the test sets. The package has no commands for these sets, nor for the changes that were not kept.
+- **How it was chosen**: it was one of five changes tried at seed 42; the others were a lower learning rate, training the projection alone first, and leaving out the mqa-ja or the JFWIR rows. 
+  - The rule fixed for the five runs took the change with the largest gain in S, and it selected leaving out the JFWIR rows (S 0.8041 against 0.7913 for this change, and 0.7725 before).
+  - This change was carried on after those results were seen, because it also gained the most on the long documents and on the queries with several conditions. It was then trained at seeds 43 and 44, under conditions fixed before those runs, and met them. Leaving out the JFWIR rows alone was not taken further.
+  - Two combinations, this change with either source left out as well, were tried at seed 42. Leaving out the JFWIR rows raised S by a further 0.006. Neither raised the mean that the rule for this step looked at, that of dev-jagov and the validation questions below.
+- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, the full dev split of MultiLongDoc at 8,192 tokens, a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. The full dev split and the validation questions are searched in the documents of the test sets. The test values of version 0.1.0 were known when these changes were planned. Except for the full dev split (section 5), the package has no commands for these sets, nor for the changes that were not kept.
 - **Not tried**: weights between 0 and 1, and other checkpoints without the contrastive term. Step 2,348 is taken over from the runs above.
 
 ## 3. The published model
@@ -212,6 +216,8 @@ CUDA_VISIBLE_DEVICES="" astilbe vectors --model $RUNS/seed-42/final --length 819
   --out $OUT/vectors-8192.json
 ```
 
+The counts depend on the tokenizer and the length, not on the weights. Those in the card are the counts of the vectors stored in section 5 for this model.
+
 ## 5. Scoring from stored vectors
 
 Fusion and compression are measured on vectors encoded once and stored. The two models are:
@@ -265,7 +271,7 @@ astilbe fuse select --out $OUT/fusion-dev-512.json dev-ft7=$SETS/dev-ft7:$OUT/sc
 | the three sets | **0.7676** | 0.7566 | 0.7459 | 0.7367 | 0.7226 | 0.7120 |
 | dev-ft7 and dev-jagov (512 tokens) | 0.7913 | **0.8035** | 0.8040 | 0.8023 | 0.7981 | 0.7902 |
 
-**The rule was changed once, after these values were seen and before any fused test score was computed**:
+**The rule was changed once, after these values were seen and before any fused test score of this model was computed**. The fused test scores of version 0.1.0, with the same weight, were known: 0.022 higher at 512 tokens and 0.005 lower at 8,192.
 
 - **First rule**: one weight for both lengths, chosen on the three sets. It selected 0, that is, no fusion. At a weight of 0.1, the two sets at 512 tokens rose (dev-ft7 0.8153 to 0.8252, dev-jagov 0.7673 to 0.7819) and the long one fell (0.7203 to 0.6628).
 - **Second rule**: a weight for texts read at 512 tokens only, chosen on the two sets of that length. It selected 0.1, the smaller of two weights within 0.001 of each other. The fusion was to be reported as useful only if the mean of the 11 test sets gained at least 0.01.
@@ -330,9 +336,13 @@ astilbe compression-summary --baseline $OUT/fusion-test.json --out $OUT/compress
 
 ## 6. In a PLAID index
 
-The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
+The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.0/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
 
 ```bash
+uv venv --python 3.12 .venv-plaid
+uv pip install --python .venv-plaid/bin/python torch==2.8.0 fast-plaid==1.7.0.280 numpy
+PLAID_PYTHON=.venv-plaid/bin/python   # index.py runs with this one, the other scripts with that of astilbe
+
 for item in $(for t in $RETRIEVAL; do echo 512:$t; done) 8192:MultiLongDocRetrieval; do
   task=${item#*:} name=${item%%:*}-$task
   store=$OUT/stores/multi-$name pooled=$OUT/pooled/$name rankings=$OUT/plaid/$name
@@ -353,7 +363,6 @@ for item in $(for t in $RETRIEVAL; do echo 512:$t; done) 8192:MultiLongDocRetrie
 done
 ```
 
-- `PLAID_PYTHON` is the Python of that environment. The other scripts run in the environment of astilbe.
 - **Settings**: the defaults of PyLate, which uses the same library: 4 bits, 8 centroids probed per query token, up to 8,192 documents scored in full, 4 k-means iterations, seed 42. One differs: k-means runs without the Triton kernels, whose results vary between runs. Nothing was tuned.
 - **Rule, fixed beforehand**: the index is reported as usable if 4 bits per component, without pooling, lower the mean of the 11 tasks by at most 0.01.
 

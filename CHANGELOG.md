@@ -16,11 +16,11 @@ New weights of [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh091
   | 5 long sets, 8,192 tokens | 0.889 | 0.897 |
 
   - Higher: the two NLP Journal tasks that search with abstracts (by 0.050 and 0.056 at 512 tokens), JaCWIR (0.020), JaGovFaqs (0.016), and MultiLongDoc at 8,192 tokens (0.045, though not at every seed).
-  - Lower: Jaqket, at all three seeds (by 0.011 at 512 tokens and 0.013 at 8,192). On the published seed, MultiLongDoc reranking falls from 0.916 to 0.887.
+  - Lower: MultiLongDoc at 512 tokens (by 0.023, though not at every seed), Jaqket at all three seeds (by 0.011 at 512 tokens and 0.013 at 8,192), and NLP Journal title-intro at 8,192 tokens at all three seeds (by 0.003). On the published seed, MultiLongDoc reranking falls from 0.916 to 0.887.
   - **Pooled vectors lose more than before.** With half the vectors (Ward clustering), the published model's mean at 512 tokens falls by 0.009 (0.002 in 0.1.0), and with a third of them by 0.062 (0.005 in 0.1.0), to 0.686 against 0.731. To store a third of the vectors, the weights of 0.1.0 are the better choice. int8 vectors cost nothing in either version.
 - The weight of 0.1 for fusion with muscari-ja-310m-sae now applies to texts read at 512 tokens only, where it raises the mean from 0.748 to 0.762. At 8,192 tokens it lowers the mean.
 - `astilbe train --contrastive-weight`: the weight of the contrastive term; 0 trains on the teacher's scores alone, as the new weights were.
-- `astilbe fuse`, `fusion-summary` and `scoring-check` work without a dense model.
+- `astilbe fuse`, `fusion-summary` and `scoring-check` work without a dense model. `fusion-summary` compares gains with the seed spread of the new weights (0.0083 and 0.0094; 0.0028 and 0.0087 before), which changes no judgement: a gain also has to reach 0.01.
 - `examples/plaid`: stored vectors in a PLAID index (fast-plaid), compared with exact scoring. With 4 bits per component, the new weights keep the mean at 512 tokens.
 - [docs/reproduce.md](docs/reproduce.md) has the steps and values of the new weights, and the values of each checkpoint on the two selection sets separately. The steps of the earlier weights are in the [0.1.0 version of the page](https://github.com/tkhshtsh0917/astilbe/blob/v0.1.0/docs/reproduce.md).
 

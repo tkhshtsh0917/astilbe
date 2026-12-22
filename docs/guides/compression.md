@@ -32,4 +32,4 @@ The arms above are scored exactly. [examples/plaid](https://github.com/tkhshtsh0
 | `index.py` | builds an index with a number of bits per component and ranks every query | fast-plaid |
 | `evaluate.py` | nDCG@10, the difference from exact scoring of the same vectors, the share of the exact top 10 found, the size of the index | astilbe |
 
-With the published model, 4 bits per component kept the exact values at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors, at about the same size. [In a PLAID index](../reproduce.md#6-in-a-plaid-index) has the commands and the values.
+With the published model, 4 bits per component kept the mean of exact scoring at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors, at about the same size. [In a PLAID index](../reproduce.md#6-in-a-plaid-index) has the commands and the values.

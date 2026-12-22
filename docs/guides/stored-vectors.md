@@ -12,7 +12,7 @@ A set is a folder of `corpus.jsonl` (`id`, `text`, optionally `title`), `queries
 | `astilbe sets merge --out DIR NAME=DIR ...` | several sets in one corpus: ids get their set's name as a prefix, and a query stays relevant only to the documents of its own set |
 | `astilbe sets documents --parquet FILE --count N --seed S --out DIR` | a corpus without queries: distinct passages of a training file, shuffled with the seed |
 
-Merging lets a split be scored against a corpus it shares with another split: the dev split of MultiLongDoc is scored inside a merged corpus as its own part.
+Merging scores several sets against one corpus. When two splits have the same documents, as the dev and test splits of MultiLongDoc do, merging is not needed: `astilbe encode --documents-from` takes the encoded documents of the other split.
 
 ## Stores
 
