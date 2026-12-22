@@ -67,6 +67,23 @@ def test_without_temperature_the_distillation_term_is_off(tiny: dict[str, Path],
     assert all(entry["loss"] == pytest.approx(entry["contrastive"], abs=1e-3) for entry in steps)
 
 
+def test_contrastive_weight_zero_trains_on_the_teacher_alone(tiny: dict[str, Path], tmp_path: Path) -> None:
+    log = run(tiny, tmp_path / "run", "--teacher-temperature", "4", "--contrastive-weight", "0")
+
+    steps = [entry for entry in log if "loss" in entry]
+    assert steps and all(entry["contrastive"] == 0 and entry["distill"] > 0 for entry in steps)
+    assert all(entry["loss"] == pytest.approx(entry["distill"], abs=1e-3) for entry in steps)
+
+
+@pytest.mark.parametrize("extra", [("--contrastive-weight", "0"), ("--contrastive-weight", "-1")])
+def test_a_contrastive_weight_that_leaves_no_loss_is_refused(
+    tiny: dict[str, Path], tmp_path: Path, extra: tuple[str, ...]
+) -> None:
+    with pytest.raises(SystemExit):
+        run(tiny, tmp_path / "run", *extra)
+    assert not (tmp_path / "run").exists()
+
+
 def test_stop_at_keeps_the_schedule_of_the_full_run(tiny: dict[str, Path], tmp_path: Path) -> None:
     full = run(tiny, tmp_path / "full", "--teacher-temperature", "4")
     stopped = run(tiny, tmp_path / "stopped", "--teacher-temperature", "4", "--stop-at", "3")
@@ -109,6 +126,11 @@ def test_terms_equal_the_built_in_losses(tiny: dict[str, Path]) -> None:
         ours = MultiVectorContrastiveDistill(model, teacher_temperature=4.0)(features, labels)
         contrastive = MultiVectorMultipleNegativesRankingLoss(model)(features, None)
         distill = MultiVectorDistillKLDivLoss(model, teacher_temperature=4.0)(features, labels)
+        weighted = MultiVectorContrastiveDistill(model, teacher_temperature=4.0, contrastive_weight=0.25)(
+            features, labels
+        )
 
     assert float(ours["contrastive"]) == pytest.approx(float(contrastive), rel=1e-5)
     assert float(ours["distill"]) == pytest.approx(float(distill), rel=1e-5)
+    assert float(weighted["contrastive"]) == pytest.approx(0.25 * float(contrastive), rel=1e-5)
+    assert float(weighted["distill"]) == float(ours["distill"])

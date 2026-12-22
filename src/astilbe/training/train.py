@@ -4,7 +4,8 @@
         --teacher-temperature 4 --seed 42 --out DIR [--save-steps 2348,4695] [--stop-at N] [--rows N]
 
 Without ``--teacher-temperature`` the loss is the contrastive term alone; with it, the KL divergence
-to the teacher's scores at that temperature is added. Prompts are given per column, the only way
+to the teacher's scores at that temperature is added. ``--contrastive-weight W`` multiplies the
+contrastive term; at 0 the KL term is the whole loss. Prompts are given per column, the only way
 Sentence Transformers 6.3 applies them in training. Before training the run writes what it built to
 DIR/setup.txt: the modules, the prompts and the tokens of the first query and positive. Models are
 saved under DIR/step-N at the listed steps and under DIR/final; a multi-vector model is saved with
@@ -40,10 +41,17 @@ DOCUMENT_PROMPT = "検索文書: "
 QUERY_TRAIN_LENGTH = 128
 
 
-def build(kind: str, name: str, teacher_temperature: float | None, doc_length: int) -> tuple[Encoder, nn.Module]:
+def build(
+    kind: str,
+    name: str,
+    teacher_temperature: float | None,
+    doc_length: int,
+    contrastive_weight: float = 1.0,
+) -> tuple[Encoder, nn.Module]:
     """The model, with the prompts set and saved, and its loss."""
     prompts = {"query": QUERY_PROMPT, "document": DOCUMENT_PROMPT}
     weights = {"distill_weight": 0.0} if teacher_temperature is None else {"teacher_temperature": teacher_temperature}
+    weights["contrastive_weight"] = contrastive_weight
     if kind == "multi":
         multi = MultiVectorEncoder(name, prompts=prompts, model_kwargs={"dtype": "float32"})
         return multi, MultiVectorContrastiveDistill(multi, scale=1.0, **weights)
@@ -106,6 +114,7 @@ def parser() -> argparse.ArgumentParser:
     )
     found.add_argument("--kind", choices=["multi", "dense"], required=True)
     found.add_argument("--teacher-temperature", type=float, help="add the KL term at this temperature")
+    found.add_argument("--contrastive-weight", type=float, default=1.0, help="weight of the contrastive term")
     found.add_argument("--data", type=Path, required=True)
     found.add_argument("--rows", type=int, help="rows to read after shuffling (default: all)")
     found.add_argument("--batch-size", type=int, required=True)
@@ -123,10 +132,16 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     """``astilbe train``: trains, saves the listed steps and the final model, and writes the log."""
-    args = parser().parse_args(argv)
+    options = parser()
+    args = options.parse_args(argv)
+    if args.contrastive_weight < 0:
+        options.error("--contrastive-weight must not be negative")
+    if args.contrastive_weight == 0 and args.teacher_temperature is None:
+        options.error("--contrastive-weight 0 needs --teacher-temperature: no loss would be left")
+
     args.out.mkdir(parents=True, exist_ok=False)
     set_seed(args.seed)  # before the model is built, so that the projection's initial values follow the seed
-    model, loss = build(args.kind, args.model, args.teacher_temperature, args.doc_length)
+    model, loss = build(args.kind, args.model, args.teacher_temperature, args.doc_length, args.contrastive_weight)
     dataset = training_rows(args.data, args.rows, args.seed)
     steps = len(dataset) // args.batch_size
 
