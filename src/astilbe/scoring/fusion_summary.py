@@ -57,8 +57,14 @@ def judgements(found: dict[str, dict[str, Any]], dev: dict[str, Any]) -> dict[st
     (b) adding the multi-vector model to dense + sparse (``mv+d+s`` against ``d+s``) is above;
     (c) multi-vector + dense (``mv+d``) is above the better of ``multi`` and ``dense`` on M_main.
     Each of (a) and (b) holds when it does on M_main or M_long.
+
+    Raises:
+        SystemExit: when no fusion arm was measured.
     """
-    best_fusion = max((arm for arm in FUSION if arm in found), key=lambda arm: dev[arm]["mean"])
+    fusions = [arm for arm in FUSION if arm in found]
+    if not fusions:
+        raise SystemExit("no fusion arm was measured: nothing to judge")
+    best_fusion = max(fusions, key=lambda arm: dev[arm]["mean"])
     singles = [arm for arm in SINGLE if arm in found]
     result: dict[str, Any] = {"best_fusion": best_fusion}
     for metric in WIDTH:

@@ -151,3 +151,9 @@ def test_judgements_without_a_sparse_model() -> None:
     result = fusion_summary.judgements(found, {arm: {"mean": 0.5} for arm in found})
 
     assert result["best_fusion"] == "mv+d" and result["a"] and result["c"] and "b" not in result
+
+
+def test_judgements_without_a_fusion_stop() -> None:
+    found = {"multi": {"M_main": 0.7, "M_long": 0.9, "tasks": {}}}
+    with pytest.raises(SystemExit, match="no fusion arm"):
+        fusion_summary.judgements(found, {"multi": {"mean": 0.5}})

@@ -38,6 +38,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
+    paths = sorted(args.rankings.glob("*.json"))
+    if not paths:
+        raise SystemExit(f"{args.rankings} has no rankings (ARM.json files of index.py)")
 
     corpus, texts, qrels = read_set(args.set)
     doc_ids, query_ids = list(corpus), list(texts)
@@ -59,9 +62,6 @@ def main() -> None:
         print(f"exact {arm}: {exact[arm]['ndcg@10']:.5f}", flush=True)
 
     plaid: dict[str, dict[str, Any]] = {}
-    paths = sorted(args.rankings.glob("*.json"))
-    if not paths:
-        raise SystemExit(f"{args.rankings} has no rankings (ARM.json files of index.py)")
     for path in paths:
         record = json.loads(path.read_text(encoding="utf-8"))
         arm = path.stem.split("-")[0]
