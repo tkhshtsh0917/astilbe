@@ -1,12 +1,13 @@
-"""Fusion on the test sets: M_main and M_long of every arm, and three judgements fixed before the run.
+"""Fusion on the test sets: M_main and M_long of every arm, and the judgements fixed before the run.
 
     astilbe fusion-summary --selected SELECTED.json --out TEST.json APPLIED.json ...
 
 Each APPLIED.json is ``astilbe fuse apply`` on one test set, with the set named ``LENGTH-TASK`` (512 for
 the eleven retrieval tasks of M_main, 8192 for the five long sets of M_long). "Above" means a gain of at
-least 0.01 that also exceeds the spread over training seeds (M_main 0.0028, M_long 0.0087). The best fusion
+least 0.01 that also exceeds the spread over training seeds (M_main 0.0083, M_long 0.0094). The best fusion
 is the fusion arm with the best development mean in SELECTED.json; the best single arm is the best of the
-three single arms on the test value itself. TEST.json must not exist.
+single arms on the test value itself. Judgements that need a dense model are left out when the arms have
+none. TEST.json must not exist.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Any
 MAIN = 11
 LONG = 5
 MARGIN = 0.01
-WIDTH = {"M_main": 0.0028, "M_long": 0.0087}
+WIDTH = {"M_main": 0.0083, "M_long": 0.0094}
 SINGLE = ["multi", "dense", "sparse"]
 FUSION = ["mv+d", "mv+s", "d+s", "mv+d+s"]
 
@@ -50,20 +51,24 @@ def metrics_of(applied: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def judgements(found: dict[str, dict[str, Any]], dev: dict[str, Any]) -> dict[str, Any]:
-    """The three judgements, fixed before the test sets were scored.
+    """The judgements, fixed before the test sets were scored; (b) and (c) only with a dense model.
 
     (a) the fusion arm best on the development sets is above the best single arm on the test sets;
     (b) adding the multi-vector model to dense + sparse (``mv+d+s`` against ``d+s``) is above;
     (c) multi-vector + dense (``mv+d``) is above the better of ``multi`` and ``dense`` on M_main.
     Each of (a) and (b) holds when it does on M_main or M_long.
     """
-    best_fusion = max(FUSION, key=lambda arm: dev[arm]["mean"])
+    best_fusion = max((arm for arm in FUSION if arm in found), key=lambda arm: dev[arm]["mean"])
+    singles = [arm for arm in SINGLE if arm in found]
     result: dict[str, Any] = {"best_fusion": best_fusion}
     for metric in WIDTH:
-        single = max(found[arm][metric] for arm in SINGLE)
-        result[f"a_gain_{metric}"] = found[best_fusion][metric] - single
-        result[f"b_gain_{metric}"] = found["mv+d+s"][metric] - found["d+s"][metric]
+        result[f"a_gain_{metric}"] = found[best_fusion][metric] - max(found[arm][metric] for arm in singles)
     result["a"] = any(above(result[f"a_gain_{metric}"], metric) for metric in WIDTH)
+    if "dense" not in found:
+        return result
+
+    for metric in WIDTH:
+        result[f"b_gain_{metric}"] = found["mv+d+s"][metric] - found["d+s"][metric]
     result["b"] = any(above(result[f"b_gain_{metric}"], metric) for metric in WIDTH)
     result["c_gain_M_main"] = found["mv+d"]["M_main"] - max(found["multi"]["M_main"], found["dense"]["M_main"])
     result["c"] = above(result["c_gain_M_main"], "M_main")

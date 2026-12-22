@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import write_set
 
 from astilbe.scoring import fuse, fusion_summary
 
@@ -76,3 +77,51 @@ def test_the_output_is_not_overwritten(tmp_path: Path) -> None:
     out.write_text(json.dumps({}))
     with pytest.raises(SystemExit):
         fuse.main(["select", "--out", str(out), f"toy={tmp_path}:{tmp_path}"])
+
+
+def write_toy(folder: Path, names: list[str]) -> str:
+    """A set of two queries and three documents with the named score matrices, as an argument of ``astilbe fuse``."""
+    write_set(folder / "set", seed=0, documents=3, queries=2)
+    (folder / "scores").mkdir()
+    for index, name in enumerate(names):
+        np.save(folder / "scores" / f"{name}.npy", np.random.default_rng(index).random((2, 3)).astype(np.float32))
+
+    return f"toy={folder / 'set'}:{folder / 'scores'}"
+
+
+def test_without_a_dense_model_the_other_arms_keep_their_values(tmp_path: Path) -> None:
+    results = {}
+    for name, matrices in {"three": ["multi", "sparse", "dense"], "two": ["multi", "sparse"]}.items():
+        (tmp_path / name).mkdir()
+        toy = write_toy(tmp_path / name, matrices)
+        fuse.main(["select", "--out", str(tmp_path / f"{name}.json"), toy])
+        fuse.main(
+            ["apply", "--selected", str(tmp_path / f"{name}.json"), "--out", str(tmp_path / f"{name}-2.json"), toy]
+        )
+        results[name] = [json.loads((tmp_path / f"{name}{end}.json").read_text()) for end in ("", "-2")]
+
+    assert list(results["two"][0]) == ["multi", "sparse", "mv+s"]
+    assert list(results["three"][0]) == [*ARMS, "rrf", "rdr"]
+    for two, three in zip(results["two"], results["three"], strict=True):
+        assert all(two[arm] == three[arm] for arm in two)
+
+
+def test_apply_stops_when_a_selected_arm_has_no_matrix(tmp_path: Path) -> None:
+    (tmp_path / "three").mkdir()
+    (tmp_path / "two").mkdir()
+    fuse.main(
+        ["select", "--out", str(tmp_path / "s.json"), write_toy(tmp_path / "three", ["multi", "sparse", "dense"])]
+    )
+    with pytest.raises(SystemExit, match="dense.npy"):
+        toy = write_toy(tmp_path / "two", ["multi", "sparse"])
+        fuse.main(["apply", "--selected", str(tmp_path / "s.json"), "--out", str(tmp_path / "a.json"), toy])
+
+
+def test_judgements_without_a_dense_model() -> None:
+    values = {"multi": 0.70, "dense": 0.0, "sparse": 0.60, "mv+d": 0.0, "mv+s": 0.712, "d+s": 0.0, "mv+d+s": 0.0}
+    found = fusion_summary.metrics_of(applied(values))
+    found = {arm: found[arm] for arm in ("multi", "sparse", "mv+s")}
+    result = fusion_summary.judgements(found, {arm: {"mean": 0.5} for arm in found})
+
+    assert result["best_fusion"] == "mv+s" and result["a"]
+    assert result["a_gain_M_main"] == pytest.approx(0.012) and "b" not in result and "c" not in result

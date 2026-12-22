@@ -38,4 +38,4 @@ A multi-vector store is scored by the mean over the query's tokens of each token
 
 ## Agreement with MTEB
 
-`astilbe scoring-check` scores the stored matrices of a multi-vector and a dense model with nDCG@10 and compares them with the values `astilbe jmteb` recorded for the same models and tasks. It exits with 1 when a value is off by more than 0.001 (0.002 for the long sets, `--length long`).
+`astilbe scoring-check` scores the stored matrix of a multi-vector model, and with `--dense` that of a dense model, with nDCG@10 and compares them with the values `astilbe jmteb` recorded for the same models and tasks. It exits with 1 when a value is off by more than 0.001 (0.002 for the long sets, `--length long`).

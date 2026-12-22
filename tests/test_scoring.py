@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from astilbe.evaluation import selection
-from astilbe.scoring import encode, maxsim, metrics, score, sets, stores
+from astilbe.scoring import check, encode, maxsim, metrics, score, sets, stores
 
 
 def store(tiny: dict[str, Path], tmp_path: Path, kind: str, set_dir: Path, name: str) -> Path:
@@ -95,3 +96,20 @@ def test_ndcg_by_hand() -> None:
 
     assert got[0] == pytest.approx(1 / np.log2(4))
     assert got[1] == pytest.approx(1.0)
+
+
+def test_the_check_without_a_dense_model(tiny: dict[str, Path], tmp_path: Path) -> None:
+    toy = tiny["sets"] / "dev-ft7"
+    corpus, queries, _ = sets.read_set(toy)
+    (tmp_path / "scores").mkdir()
+    np.save(tmp_path / "scores" / "multi.npy", np.random.default_rng(0).random((len(queries), len(corpus))))
+    value = check.measured(toy, tmp_path / "scores", "multi")
+
+    for name, recorded, status in (("right", value, 0), ("wrong", value + 0.0011, 1)):
+        runs = tmp_path / f"{name}.jsonl"
+        runs.write_text(json.dumps({"name": "runs/multi", "task": "T", "main_score": {"test": [recorded]}}) + "\n")
+        options = ["--runs", str(runs), "--multi", "runs/multi", "--length", "512", "--out", str(tmp_path / name)]
+        with pytest.raises(SystemExit) as stop:
+            check.main([*options, f"T={toy}:{tmp_path / 'scores'}"])
+        assert stop.value.code == status
+        assert list(json.loads((tmp_path / name).read_text())["T"]) == ["multi"]

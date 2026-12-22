@@ -3,16 +3,18 @@
     astilbe fuse select --out SELECTED.json SET=SETDIR:SCORES_DIR ...
     astilbe fuse apply --selected SELECTED.json --out RESULT.json SET=SETDIR:SCORES_DIR ...
 
-SCORES_DIR holds ``multi.npy``, ``dense.npy``, ``sparse.npy`` and, optionally, ``multi-idf.npy``: the
-``(queries, documents)`` matrices of ``astilbe score`` for one set, all in the set's order. When the sets
-given to ``select`` have ``multi-idf.npy``, every set given to ``apply`` needs it too. The fused score is
+SCORES_DIR holds ``multi.npy``, ``sparse.npy`` and, optionally, ``dense.npy`` and ``multi-idf.npy``: the
+``(queries, documents)`` matrices of ``astilbe score`` for one set, all in the set's order. ``select`` tries the
+arms that every set has the matrices for: without ``dense.npy``, the two models alone and their sum. ``apply``
+stops when a set lacks a matrix that the selected arms need. The fused score is
 ``m + lambda * c + mu * z`` with ``m`` the mean MaxSim, ``c`` the cosine and ``z`` the sparse score over its
 query's best one; the weighted sum and the scaling of ``z`` are this project's choices. ``rrf`` is
 reciprocal rank fusion with k = 60 (Cormack, Clarke and Büttcher, SIGIR 2009) and ``rdr`` the readout of
 Recursive Dense Retrieval (Erker et al., arXiv 2612.18472: each list's top 200 softmaxed at temperature
-0.05, then averaged); both are untuned and recorded only. ``select`` picks each arm's weights on the given (development) sets by the mean of their
-nDCG@10, preferring the smaller weights when two choices differ by less than 0.001; ``apply`` scores each
-set once with the chosen weights. The output must not exist.
+0.05, then averaged), both over the three models; they are untuned and recorded only. ``select`` picks each
+arm's weights on the given (development) sets by the mean of their nDCG@10, preferring the smaller weights
+when two choices differ by less than 0.001; ``apply`` scores each set once with the chosen weights. The
+output must not exist.
 """
 
 from __future__ import annotations
@@ -33,6 +35,18 @@ MUS = [0, 0.1, 0.2, 0.3, 0.5, 1]
 TIE = 0.001
 RRF_K = 60
 RDR_DEPTH, RDR_TEMPERATURE = 200, 0.05
+NEEDS = {
+    "multi": ("multi",),
+    "dense": ("dense",),
+    "sparse": ("sparse",),
+    "multi-idf": ("multi-idf",),
+    "mv+d": ("multi", "dense"),
+    "mv+s": ("multi", "sparse"),
+    "d+s": ("dense", "sparse"),
+    "mv+d+s": ("multi", "dense", "sparse"),
+    "rrf": ("multi", "dense", "sparse"),
+    "rdr": ("multi", "dense", "sparse"),
+}
 
 
 def load(argument: str) -> tuple[str, dict[str, np.ndarray], list[str], list[str], Qrels]:
@@ -78,8 +92,10 @@ def rdr_readout(matrices: list[np.ndarray]) -> np.ndarray:
 
 def arm_scores(arm: str, matrices: dict[str, np.ndarray], lam: float, mu: float) -> np.ndarray:
     """The scores of one arm with weights ``lam`` (dense) and ``mu`` (sparse)."""
-    m, c = matrices["multi"], matrices["dense"]
-    z = scaled_sparse(matrices["sparse"])
+    found = {name: matrices[name] for name in NEEDS[arm]}
+    if "sparse" in found:
+        found["sparse"] = scaled_sparse(found["sparse"])
+    m, c, z = (found.get(name, np.zeros(0)) for name in ("multi", "dense", "sparse"))
     fused = {
         "multi": lambda: m,
         "dense": lambda: c,
@@ -112,10 +128,22 @@ def per_set(arm: str, loaded: list[Any], lam: float, mu: float) -> dict[str, flo
 
 def arms(loaded: list[Any]) -> list[str]:
     """The arms every set has the matrices for."""
-    found = ["multi", "dense", "sparse", "mv+d", "mv+s", "d+s", "mv+d+s", "rrf", "rdr"]
-    if all("multi-idf" in matrices for _, matrices, *_ in loaded):
-        found.insert(3, "multi-idf")
-    return found
+    return [arm for arm, needed in NEEDS.items() if all(set(needed) <= set(matrices) for _, matrices, *_ in loaded)]
+
+
+def check_matrices(chosen: dict[str, Any], loaded: list[Any]) -> None:
+    """Stops when a set lacks a matrix that the selected arms need.
+
+    Raises:
+        SystemExit: naming the set and the missing matrices.
+    """
+    needed = {name for arm in chosen for name in NEEDS[arm]}
+    for name, matrices, *_ in loaded:
+        missing = sorted(needed - set(matrices))
+        if missing:
+            raise SystemExit(
+                f"{name} has no {', '.join(f'{key}.npy' for key in missing)}, which the selected arms need"
+            )
 
 
 def select(loaded: list[Any]) -> dict[str, Any]:
@@ -159,9 +187,7 @@ def main(argv: list[str] | None = None) -> None:
         result: dict[str, Any] = select(loaded)
     else:
         chosen = json.loads(args.selected.read_text(encoding="utf-8"))
-        for name, matrices, _, _, _ in loaded:
-            if "multi-idf" in chosen and "multi-idf" not in matrices:
-                raise SystemExit(f"{name} has no multi-idf.npy, which the selected arms include")
+        check_matrices(chosen, loaded)
         result = {
             arm: {**weights, "sets": per_set(arm, loaded, weights["lambda"], weights["mu"])}
             for arm, weights in chosen.items()
