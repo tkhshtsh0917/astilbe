@@ -34,9 +34,9 @@ Notes on this setup:
 - **`USE_HUB_KERNELS=0`**: this turns off transformers' kernels from the Hub. It was set for training, for the JMTEB runs of this model at all three seeds and for encoding the stored vectors. It was not set for the JMTEB runs of the other models. Whether it changes any value has not been checked.
 - **Hardware**: every GPU step ran on one RTX 4090. Training took about 2.5 seconds per step at 32 rows.
 - **Paths and outputs**:
-  - Pass relative paths: outputs record the paths they are given.
-  - A command makes the folder of its output when needed, and stops if the output itself exists.
-  - The exception is `astilbe jmteb`, which appends to `runs.jsonl` in its `--results` folder and skips the tasks already there for the same model and length.
+    - Pass relative paths: outputs record the paths they are given.
+    - A command makes the folder of its output when needed, and stops if the output itself exists.
+    - The exception is `astilbe jmteb`, which appends to `runs.jsonl` in its `--results` folder and skips the tasks already there for the same model and length.
 
 ## 1. Data
 
@@ -47,7 +47,7 @@ git clone --branch v1.0.0 https://github.com/tkhshtsh0917/muscari
 python muscari/examples/muscari_ja_data fetch "$ROOT"
 python muscari/examples/muscari_ja_data sets "$ROOT/datasets" "$WORK/sets"
 python muscari/examples/muscari_ja_data pairs "$ROOT/datasets" "$WORK/sets" "$WORK/data"
-# then mine, score and assemble, as in that README
+# then mine, score and assemble, as in that README (its paths start in the muscari folder)
 ```
 
 **The training file** (`$DATA`) is `$WORK/train/mixed-filtered.parquet`.
@@ -130,11 +130,11 @@ With the temperature and the step kept, the contrastive term was then taken out 
 | contrastive term with weight 1 | 0.7736 | 0.8129 | 0.7342 |
 | contrastive term with weight 0 | **0.7880** | 0.8129 | 0.7631 |
 
-- **How it was chosen**: it was one of five changes tried at seed 42; the others were a lower learning rate, training the projection alone first, and leaving out the mqa-ja or the JFWIR rows. 
-  - The rule fixed for the five runs took the change with the largest gain in S, and it selected leaving out the JFWIR rows (S 0.8041 against 0.7913 for this change, and 0.7725 before).
-  - This change was carried on after those results were seen, because it also gained the most on the long documents and on the queries with several conditions. It was then trained at seeds 43 and 44, under conditions fixed before those runs, and met them. Leaving out the JFWIR rows alone was not taken further.
-  - Two combinations, this change with either source left out as well, were tried at seed 42. Leaving out the JFWIR rows raised S by a further 0.006. Neither raised the mean that the rule for this step looked at, that of dev-jagov and the validation questions below.
-- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, the full dev split of MultiLongDoc at 8,192 tokens, a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. The full dev split and the validation questions are searched in the documents of the test sets. The test values of version 0.1.0 were known when these changes were planned. Except for the full dev split (section 5), the package has no commands for these sets, nor for the changes that were not kept.
+- **How it was chosen**: it was one of five changes tried at seed 42; the others were a lower learning rate, training the projection alone first, and leaving out the mqa-ja or the JFWIR rows.
+    - The rule fixed for the five runs took the largest gain in S among the changes that lowered neither the long documents nor the queries with several conditions beyond a set margin. It selected leaving out the JFWIR rows (S 0.8041 against 0.7913 for this change, and 0.7725 before).
+    - This change, which had gained the most on the long documents and on the queries with several conditions, was carried on after those results were seen. It was then trained at seeds 43 and 44, under conditions fixed before those runs, and met them. Leaving out the JFWIR rows alone was not taken further.
+    - Two combinations, this change with either source left out as well, were tried at seed 42. Leaving out the JFWIR rows raised S by a further 0.006. Neither raised the mean that the rule for this step looked at, that of dev-jagov and the validation questions below.
+- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, the full dev split of MultiLongDoc at 8,192 tokens (seed 42 only), a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. dev-jagov, the full dev split and the validation questions are searched in the documents of the test sets. The test values of version 0.1.0 were known when these changes were planned. Except for the full dev split (section 5), the package has no commands for these sets, nor for the changes that were not kept.
 - **Not tried**: weights between 0 and 1, and other checkpoints without the contrastive term. Step 2,348 is taken over from the runs above.
 
 ## 3. The published model
@@ -207,7 +207,7 @@ Each model was run at the revision given, with `--length 512 --batch-size 32`. m
 
 ### Vectors per document
 
-The table of vectors and bytes per document in the card comes from these two outputs:
+These commands count the vectors per document:
 
 ```bash
 CUDA_VISIBLE_DEVICES="" astilbe vectors --model $RUNS/seed-42/final --length 512 --tasks $RETRIEVAL --check 16 \
@@ -216,7 +216,7 @@ CUDA_VISIBLE_DEVICES="" astilbe vectors --model $RUNS/seed-42/final --length 819
   --out $OUT/vectors-8192.json
 ```
 
-The counts depend on the tokenizer and the length, not on the weights. Those in the card are the counts of the vectors stored in section 5 for this model.
+The table in the card has the counts of the vectors stored in section 5. They are the same at one decimal, apart from two sets at 8,192 tokens: `astilbe vectors` gave 5,931.6 for MultiLongDoc and 8,082.1 for NLP Journal abs-article, the stored vectors 5,932.5 and 8,082.2. The cause was not looked into.
 
 ## 5. Scoring from stored vectors
 
