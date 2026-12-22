@@ -6,7 +6,7 @@ Each part of astilbe follows a paper or a model card, or is this project's own c
 | --- | --- | --- |
 | Late interaction: MaxSim over token vectors, a 128-dimensional projection | ColBERT (Khattab and Zaharia, SIGIR 2020) | |
 | Distilling a cross-encoder's scores into the model | ColBERTv2 (Santhanam et al., NAACL 2022) | teacher cl-nagoya/ruri-v3-reranker-310m |
-| In-batch contrastive term plus KL to the teacher; learning rates; lengths | the training settings published with [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m) | teacher temperature 4 (2 there), chosen by pilot runs |
+| KL to the teacher's scores, with an optional in-batch contrastive term; learning rates; lengths | the training settings published with [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m) (both terms) | teacher temperature 4 (2 there), chosen by pilot runs; the published model is trained without the contrastive term ([how it was chosen](../reproduce.md#the-weight-of-the-contrastive-term)) |
 | Encoder | [cl-nagoya/ruri-v3-pt-310m](https://huggingface.co/cl-nagoya/ruri-v3-pt-310m) | |
 | Training rows, negatives, teacher scores, selection sets | the data steps of [muscari](https://github.com/tkhshtsh0917/muscari/tree/v1.0.0/examples/muscari_ja_data) | |
 | Dense model of the same rows | | mean pooling, cosine scores scaled by 20 in both terms |

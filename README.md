@@ -21,7 +21,7 @@ A multi-vector model keeps one vector per token and scores a query against a doc
 ## Install
 
 ```bash
-pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.1.0"
+pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.0"
 ```
 
 | Extra | For | Adds |
@@ -45,6 +45,8 @@ Every step is a subcommand of `astilbe`; `astilbe <subcommand> --help` describes
 | Fusion with a sparse model | `fuse`, `fusion-summary` |
 | Smaller indexes | `compress`, `compression-summary` |
 
+[examples/plaid](examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring.
+
 [docs/reproduce.md](docs/reproduce.md) gives the commands behind each figure of the model card, in order, with the values they gave.
 
 ## Where the recipe comes from
@@ -53,7 +55,7 @@ Every step is a subcommand of `astilbe`; `astilbe <subcommand> --help` describes
 | --- | --- | --- |
 | Late interaction (MaxSim over token vectors, a 128-dimensional projection) | ColBERT (Khattab and Zaharia, SIGIR 2020) | |
 | Distilling a cross-encoder's scores into the model | ColBERTv2 (Santhanam et al., NAACL 2022) | teacher cl-nagoya/ruri-v3-reranker-310m |
-| In-batch contrastive term plus KL to the teacher; learning rates, lengths | the training settings published with [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m) | teacher temperature 4 (2 there), chosen by pilot runs |
+| KL to the teacher's scores, with an optional in-batch contrastive term; learning rates, lengths | the training settings published with [mahiyama/Sazanami-ColBERT-310m](https://huggingface.co/mahiyama/Sazanami-ColBERT-310m) (both terms) | teacher temperature 4 (2 there); the published model is trained without the contrastive term |
 | Dense model of the same rows | | mean pooling, cosine scores scaled by 20 in both terms |
 | Fusion: reciprocal rank fusion | Cormack, Clarke and Büttcher, SIGIR 2009 (k = 60) | recorded only |
 | Fusion: readout over several score lists | Recursive Dense Retrieval (Erker et al., arXiv 2612.18472) | recorded only |

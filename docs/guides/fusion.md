@@ -27,15 +27,21 @@ z = z / z.max(dim=1, keepdim=True).values.clamp(min=1e-12)
 scores = m + 0.1 * z
 ```
 
-μ = 0.1 was chosen on three development sets; the model card has what it gave on the test sets. z was scaled over the whole corpus; with a first stage that returns candidates, scaling over the candidates instead was not measured.
+Use this weight for texts read at 512 tokens. μ = 0.1 was chosen on the two development sets of that length, and on the test sets it raised the mean at 512 tokens and lowered it at 8,192 ([the values](../reproduce.md#test-sets-measured-once)). With weights shared by both lengths, the development sets selected no fusion at all.
+
+z depends on the documents searched, because each query's scores are divided by the largest of them:
+
+- A new document that raises a query's maximum shrinks z for every other document, so a ranking can change without its documents changing. Nothing has to be encoded or indexed again, since the division happens at query time.
+- An index split into shards needs the maximum over all of them.
+- z was scaled over the whole corpus here. With a first stage that returns candidates, scaling over the candidates instead was not measured.
 
 ## Choosing the weights
 
-`astilbe fuse select` tries every arm on the given sets (for the published weights, the two selection sets and the dev split of MultiLongDoc, as in [The steps behind the figures](../reproduce.md#development-sets-weights-and-compression-arms)), from the score matrices of [Score from stored vectors](stored-vectors.md), and keeps the weights with the best mean nDCG@10 over the sets, preferring the smaller weights when two choices differ by less than 0.001. `astilbe fuse apply` scores each set once with the chosen weights.
+`astilbe fuse select` tries every arm on the given sets (for the published weight, the two selection sets; the values with the dev split of MultiLongDoc added are in [The steps behind the figures](../reproduce.md#development-sets-the-weight-of-the-sparse-score)), from the score matrices of [Score from stored vectors](stored-vectors.md), and keeps the weights with the best mean nDCG@10 over the sets, preferring the smaller weights when two choices differ by less than 0.001. `astilbe fuse apply` scores each set once with the chosen weights.
 
 ```bash
 astilbe fuse select --out out/fusion-dev.json dev-ft7=sets/dev-ft7:scores/dev-ft7 \
-  dev-jagov=sets/dev-jagov:scores/dev-jagov dev-long=sets/dev-long:scores/dev-long
+  dev-jagov=sets/dev-jagov:scores/dev-jagov
 astilbe fuse apply --selected out/fusion-dev.json --out out/fusion/512-JaGovFaqsRetrieval.json \
   512-JaGovFaqsRetrieval=sets/JaGovFaqsRetrieval:scores/512-JaGovFaqsRetrieval
 ```

@@ -3,7 +3,7 @@
 `astilbe jmteb` runs JMTEB-lite (v1) with the MTEB library, task by task, and appends each result to `runs.jsonl` in its `--results` folder. It needs the `eval` extra and a CUDA GPU.
 
 ```bash
-astilbe jmteb --name runs/multi/step-2348 --kind multi --length 512 --results out/jmteb512
+astilbe jmteb --name runs/multi/final --kind multi --length 512 --results out/jmteb512
 astilbe jmteb-summary out/jmteb512/runs.jsonl
 ```
 
@@ -18,7 +18,7 @@ astilbe jmteb-summary out/jmteb512/runs.jsonl
 Five sets have documents that change their scores when read at 8,192 tokens instead of 512: Jaqket, MultiLongDoc and three NLP Journal tasks.
 
 ```bash
-astilbe jmteb --name runs/multi/step-2348 --kind multi --length 8192 --batch-size 2 --results out/jmteb8192 \
+astilbe jmteb --name runs/multi/final --kind multi --length 8192 --batch-size 2 --results out/jmteb8192 \
   --tasks JaqketRetrievalLite NLPJournalTitleIntroRetrieval.V2 NLPJournalAbsIntroRetrieval.V2 \
   NLPJournalAbsArticleRetrieval.V2 MultiLongDocRetrieval --corpus-chunk-size 5000
 astilbe jmteb-long out/jmteb8192/runs.jsonl
@@ -38,6 +38,6 @@ astilbe jmteb-long out/jmteb8192/runs.jsonl
 `astilbe vectors` counts the tokens a multi-vector model makes of each document of the corpora (title and text, with the document prompt, cut at `--length`): their mean, median, 95th percentile and maximum per corpus. It also encodes the first `--check` documents of each corpus and records how many vectors the model really keeps for them, so that tokens the model drops would show. A vector of 128 dimensions takes 256 bytes in float16.
 
 ```bash
-CUDA_VISIBLE_DEVICES="" astilbe vectors --model runs/multi/step-2348 --length 512 \
+CUDA_VISIBLE_DEVICES="" astilbe vectors --model runs/multi/final --length 512 \
   --tasks JaGovFaqsRetrieval MintakaRetrieval --check 16 --out out/vectors-512.json
 ```

@@ -20,4 +20,16 @@ astilbe compress --set sets/dev-ft7 --store stores/multi-dev-ft7 --pca-from stor
 - `--part NAME` compresses and scores one part of a merged set.
 - Pooled documents are written one arm at a time to a scratch folder next to the output and removed after scoring.
 
-`astilbe compression-summary` takes the results on the 16 test sets, compares each arm's M_main and M_long with the uncompressed values from `astilbe fusion-summary`, and words the larger drop: at most 0.005 on both is "same", at most 0.01 "nearly kept". [The steps behind the figures](../reproduce.md#development-sets-weights-and-compression-arms) has the arms the development sets kept.
+`astilbe compression-summary` takes the results on the 16 test sets, compares each arm's M_main and M_long with the uncompressed values from `astilbe fusion-summary`, and words the larger drop: at most 0.005 on both is "same", at most 0.01 "nearly kept". [The steps behind the figures](../reproduce.md#test-sets-measured-once) has the values of the published model.
+
+## In an approximate index
+
+The arms above are scored exactly. [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid) builds a PLAID index with fast-plaid from the same stored vectors, pooled or not, and compares its rankings with exact scoring:
+
+| Script | What it does | Environment |
+| --- | --- | --- |
+| `pool.py` | keeps the vectors pooled by `ward2` and `ward3` on disk | astilbe |
+| `index.py` | builds an index with a number of bits per component and ranks every query | fast-plaid |
+| `evaluate.py` | nDCG@10, the difference from exact scoring of the same vectors, the share of the exact top 10 found, the size of the index | astilbe |
+
+With the published model, 4 bits per component kept the exact values at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors, at about the same size. [In a PLAID index](../reproduce.md#6-in-a-plaid-index) has the commands and the values.

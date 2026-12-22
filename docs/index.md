@@ -28,7 +28,7 @@ To search with the published model, only Sentence Transformers is needed: start 
 
     ---
 
-    An in-batch contrastive term plus the KL divergence to a cross-encoder teacher, from one forward pass; a dense model on the same rows; the rules that chose the loss and the checkpoint.
+    The KL divergence to a cross-encoder teacher, with an optional in-batch contrastive term from the same forward pass; a dense model on the same rows; the rules that chose the loss and the checkpoint.
 
     [:octicons-arrow-right-24: Train a model](guides/train.md)
 

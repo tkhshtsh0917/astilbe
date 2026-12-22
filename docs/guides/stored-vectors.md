@@ -17,7 +17,7 @@ Merging lets a split be scored against a corpus it shares with another split: th
 ## Stores
 
 ```bash
-astilbe encode --kind multi --model runs/multi/step-2348 --set sets/dev-ft7 --length 512 \
+astilbe encode --kind multi --model runs/multi/final --set sets/dev-ft7 --length 512 \
   --query-length 256 --precision float32 --out stores/multi-dev-ft7
 ```
 
