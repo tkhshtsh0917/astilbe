@@ -12,13 +12,13 @@ description = "Install the exact development environment"
 run = "uv sync --locked --group dev --group docs --all-extras"
 
 [tasks.format]
-run = "uv run --frozen --no-sync ruff format src tests scripts assets/scripts"
+run = "uv run --frozen --no-sync ruff format src tests scripts assets/scripts examples"
 
 [tasks.format-check]
-run = "uv run --frozen --no-sync ruff format --check src tests scripts assets/scripts"
+run = "uv run --frozen --no-sync ruff format --check src tests scripts assets/scripts examples"
 
 [tasks.lint]
-run = "uv run --frozen --no-sync ruff check src tests scripts assets/scripts"
+run = "uv run --frozen --no-sync ruff check src tests scripts assets/scripts examples"
 
 [tasks.typecheck]
 run = "uv run --frozen --no-sync mypy"
