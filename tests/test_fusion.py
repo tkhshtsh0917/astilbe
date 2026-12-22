@@ -125,3 +125,29 @@ def test_judgements_without_a_dense_model() -> None:
 
     assert result["best_fusion"] == "mv+s" and result["a"]
     assert result["a_gain_M_main"] == pytest.approx(0.012) and "b" not in result and "c" not in result
+
+
+def test_select_stops_when_no_arm_has_its_matrices(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="no arm"):
+        fuse.main(["select", "--out", str(tmp_path / "selected.json"), write_toy(tmp_path, [])])
+    assert not (tmp_path / "selected.json").exists()
+
+
+def test_select_names_a_matrix_that_only_some_sets_have(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "three").mkdir()
+    (tmp_path / "two").mkdir()
+    three = write_toy(tmp_path / "three", ["multi", "sparse", "dense"])
+    two = write_toy(tmp_path / "two", ["multi", "sparse"]).replace("toy=", "other=")
+    fuse.main(["select", "--out", str(tmp_path / "selected.json"), three, two])
+
+    assert "dense.npy is not used: missing in other" in capsys.readouterr().out
+    assert list(json.loads((tmp_path / "selected.json").read_text())) == ["multi", "sparse", "mv+s"]
+
+
+def test_judgements_without_a_sparse_model() -> None:
+    values = {"multi": 0.70, "dense": 0.69, "sparse": 0.0, "mv+d": 0.712, "mv+s": 0.0, "d+s": 0.0, "mv+d+s": 0.0}
+    found = fusion_summary.metrics_of(applied(values))
+    found = {arm: found[arm] for arm in ("multi", "dense", "mv+d")}
+    result = fusion_summary.judgements(found, {arm: {"mean": 0.5} for arm in found})
+
+    assert result["best_fusion"] == "mv+d" and result["a"] and result["c"] and "b" not in result

@@ -55,9 +55,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
+    documents = stores.open_tokens(args.store, "documents")
     args.out.mkdir(parents=True)
 
-    documents = stores.open_tokens(args.store, "documents")
     raw = [args.out / f"ward{factor}.bin" for factor in FACTORS]
     lengths: list[list[int]] = [[] for _ in FACTORS]
     handles = [path.open("wb") for path in raw]

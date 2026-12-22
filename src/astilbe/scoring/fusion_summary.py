@@ -51,7 +51,7 @@ def metrics_of(applied: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def judgements(found: dict[str, dict[str, Any]], dev: dict[str, Any]) -> dict[str, Any]:
-    """The judgements, fixed before the test sets were scored; (b) and (c) only with a dense model.
+    """The judgements, fixed before the test sets were scored; (b) and (c) only when their arms were measured.
 
     (a) the fusion arm best on the development sets is above the best single arm on the test sets;
     (b) adding the multi-vector model to dense + sparse (``mv+d+s`` against ``d+s``) is above;
@@ -64,14 +64,13 @@ def judgements(found: dict[str, dict[str, Any]], dev: dict[str, Any]) -> dict[st
     for metric in WIDTH:
         result[f"a_gain_{metric}"] = found[best_fusion][metric] - max(found[arm][metric] for arm in singles)
     result["a"] = any(above(result[f"a_gain_{metric}"], metric) for metric in WIDTH)
-    if "dense" not in found:
-        return result
-
-    for metric in WIDTH:
-        result[f"b_gain_{metric}"] = found["mv+d+s"][metric] - found["d+s"][metric]
-    result["b"] = any(above(result[f"b_gain_{metric}"], metric) for metric in WIDTH)
-    result["c_gain_M_main"] = found["mv+d"]["M_main"] - max(found["multi"]["M_main"], found["dense"]["M_main"])
-    result["c"] = above(result["c_gain_M_main"], "M_main")
+    if {"mv+d+s", "d+s"} <= set(found):
+        for metric in WIDTH:
+            result[f"b_gain_{metric}"] = found["mv+d+s"][metric] - found["d+s"][metric]
+        result["b"] = any(above(result[f"b_gain_{metric}"], metric) for metric in WIDTH)
+    if {"mv+d", "multi", "dense"} <= set(found):
+        result["c_gain_M_main"] = found["mv+d"]["M_main"] - max(found["multi"]["M_main"], found["dense"]["M_main"])
+        result["c"] = above(result["c_gain_M_main"], "M_main")
     return result
 
 

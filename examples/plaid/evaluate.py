@@ -59,9 +59,14 @@ def main() -> None:
         print(f"exact {arm}: {exact[arm]['ndcg@10']:.5f}", flush=True)
 
     plaid: dict[str, dict[str, Any]] = {}
-    for path in sorted(args.rankings.glob("*.json")):
+    paths = sorted(args.rankings.glob("*.json"))
+    if not paths:
+        raise SystemExit(f"{args.rankings} has no rankings (ARM.json files of index.py)")
+    for path in paths:
         record = json.loads(path.read_text(encoding="utf-8"))
         arm = path.stem.split("-")[0]
+        if arm not in ARMS:
+            raise SystemExit(f"{path}: the name does not start with one of {', '.join(ARMS)}")
         if (record["documents"], record["vectors"]) != (len(doc_ids), exact[arm]["vectors"]):
             raise SystemExit(f"{path}: the index holds other vectors than {arm}")
         for probes, rows in record.pop("rankings").items():

@@ -56,8 +56,8 @@ astilbe fuse apply --selected out/fusion-dev.json --out out/fusion/512-JaGovFaqs
 | `rrf` | reciprocal rank fusion of m, c and z, k = 60 | untuned, recorded only |
 | `rdr` | the readout of Recursive Dense Retrieval: each list's top 200 softmaxed at temperature 0.05, averaged | untuned, recorded only |
 
-A scores folder holds `multi.npy`, `sparse.npy` and, optionally, `dense.npy` and `multi-idf.npy`. `select` tries the arms that every set has the matrices for: without `dense.npy`, these are `multi`, `sparse` and `mv+s`. `apply` stops when a set lacks a matrix that the selected arms need.
+A scores folder holds `multi.npy`, `sparse.npy` and, optionally, `dense.npy` and `multi-idf.npy`. `select` tries the arms that every set has the matrices for: without `dense.npy`, these are `multi`, `sparse` and `mv+s`. It names a matrix that only some of the sets have, and stops when no arm is left. `apply` stops when a set lacks a matrix that the selected arms need.
 
 ## On the test sets
 
-`astilbe fusion-summary` takes the `apply` results of the 11 retrieval tasks at 512 tokens (sets named `512-TASK`) and the 5 long sets at 8,192 (`8192-TASK`), and reports each arm's means (M_main and M_long) and three judgements fixed before the run. A gain counts as "above" when it is at least 0.01 and larger than the spread over training seeds (0.0083 for M_main, 0.0094 for M_long).
+`astilbe fusion-summary` takes the `apply` results of the 11 retrieval tasks at 512 tokens (sets named `512-TASK`) and the 5 long sets at 8,192 (`8192-TASK`), and reports each arm's means (M_main and M_long) and up to three judgements fixed before the run; without a dense model, only the first applies: whether the fusion is above the best single model. A gain counts as "above" when it is at least 0.01 and larger than the spread over training seeds (0.0083 for M_main, 0.0094 for M_long).

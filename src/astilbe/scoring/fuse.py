@@ -147,9 +147,21 @@ def check_matrices(chosen: dict[str, Any], loaded: list[Any]) -> None:
 
 
 def select(loaded: list[Any]) -> dict[str, Any]:
-    """Each arm's weights chosen on the mean over the sets, with every grid point recorded."""
+    """Each arm's weights chosen on the mean over the sets, with every grid point recorded.
+
+    Raises:
+        SystemExit: when no arm has its matrices in every set.
+    """
+    present = [set(matrices) for _, matrices, *_ in loaded]
+    for name in sorted(set.union(*present) - set.intersection(*present)):
+        lacking = [label for label, matrices, *_ in loaded if name not in matrices]
+        print(f"{name}.npy is not used: missing in {', '.join(lacking)}", flush=True)
+    tried_arms = arms(loaded)
+    if not tried_arms:
+        raise SystemExit("no arm has its matrices in every set: the scores folders need multi.npy or sparse.npy")
+
     chosen: dict[str, Any] = {}
-    for arm in arms(loaded):
+    for arm in tried_arms:
         tried = [(lam, mu, per_set(arm, loaded, lam, mu)) for lam, mu in grid(arm)]
         means = [float(np.mean(list(values.values()))) for _, _, values in tried]
         near = [i for i, value in enumerate(means) if value > max(means) - TIE]

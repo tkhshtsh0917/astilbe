@@ -107,3 +107,20 @@ def test_an_index_of_other_vectors_is_refused(measured: tuple[Path, list[np.ndar
     assert done.returncode != 0
     assert "other vectors" in done.stderr
     assert not (root / "refused.json").exists()
+
+
+def test_a_folder_without_rankings_is_refused(measured: tuple[Path, list[np.ndarray]]) -> None:
+    root, _ = measured
+    common = ("--set", root / "set", "--store", root / "store", "--pooled", root / "pooled")
+
+    done = example("evaluate.py", *common, "--rankings", root / "nowhere", "--out", root / "empty.json")
+
+    assert done.returncode != 0 and "no rankings" in done.stderr
+    assert not (root / "empty.json").exists()
+
+
+def test_a_missing_store_leaves_no_folder_behind(tmp_path: Path) -> None:
+    done = example("pool.py", "--store", tmp_path / "nowhere", "--out", tmp_path / "pooled")
+
+    assert done.returncode != 0
+    assert not (tmp_path / "pooled").exists()

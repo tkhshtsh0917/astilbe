@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -134,8 +135,8 @@ def main(argv: list[str] | None = None) -> None:
     """``astilbe train``: trains, saves the listed steps and the final model, and writes the log."""
     options = parser()
     args = options.parse_args(argv)
-    if args.contrastive_weight < 0:
-        options.error("--contrastive-weight must not be negative")
+    if not (math.isfinite(args.contrastive_weight) and args.contrastive_weight >= 0):
+        options.error("--contrastive-weight must be a finite number that is not negative")
     if args.contrastive_weight == 0 and args.teacher_temperature is None:
         options.error("--contrastive-weight 0 needs --teacher-temperature: no loss would be left")
 

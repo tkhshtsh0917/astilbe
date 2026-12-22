@@ -75,12 +75,20 @@ def test_contrastive_weight_zero_trains_on_the_teacher_alone(tiny: dict[str, Pat
     assert all(entry["loss"] == pytest.approx(entry["distill"], abs=1e-3) for entry in steps)
 
 
-@pytest.mark.parametrize("extra", [("--contrastive-weight", "0"), ("--contrastive-weight", "-1")])
-def test_a_contrastive_weight_that_leaves_no_loss_is_refused(
+def test_a_dense_model_trains_on_the_teacher_alone_too(tiny: dict[str, Path], tmp_path: Path) -> None:
+    log = run(tiny, tmp_path / "run", "--kind", "dense", "--teacher-temperature", "4", "--contrastive-weight", "0")
+
+    steps = [entry for entry in log if "loss" in entry]
+    assert steps and all(entry["contrastive"] == 0 and entry["distill"] > 0 for entry in steps)
+
+
+@pytest.mark.parametrize("extra", [("--contrastive-weight", weight) for weight in ("0", "-1", "nan", "inf")])
+def test_a_contrastive_weight_that_cannot_train_is_refused(
     tiny: dict[str, Path], tmp_path: Path, extra: tuple[str, ...]
 ) -> None:
+    temperature = () if extra[1] == "0" else ("--teacher-temperature", "4")
     with pytest.raises(SystemExit):
-        run(tiny, tmp_path / "run", *extra)
+        run(tiny, tmp_path / "run", *temperature, *extra)
     assert not (tmp_path / "run").exists()
 
 

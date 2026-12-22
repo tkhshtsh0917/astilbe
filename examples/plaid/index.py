@@ -7,10 +7,11 @@
 ``(texts + 1,)``, as ``astilbe encode`` and ``pool.py`` write them. The index is built once with
 fast-plaid's defaults (4 k-means iterations, 256 points per centroid, seed 42), except that k-means
 runs without the Triton kernels, whose results vary between runs. It is then searched once per number
-of probed centroids, with up to 8,192 documents scored in full (the default of PyLate). RANKING.json holds the positions of the best documents of each query, the size of
-the index on disk and the settings. The copy of the raw vectors that fast-plaid keeps for corpora of
-up to 1,000 documents (embeddings.npy, used only for later updates) is not counted in the size.
-Neither the index nor RANKING.json may exist. Runs in the environment of fast-plaid.
+of probed centroids, with up to 8,192 documents scored in full (the default of PyLate). RANKING.json
+holds the positions of the best documents of each query, the size of the index on disk and the settings.
+The copy of the raw vectors that fast-plaid keeps for corpora of up to 1,000 documents (embeddings.npy,
+used only for later updates) is not counted in the size. Neither the index nor RANKING.json may exist.
+Runs in the environment of fast-plaid.
 """
 
 from __future__ import annotations
