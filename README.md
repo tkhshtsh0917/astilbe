@@ -45,7 +45,7 @@ Every step is a subcommand of `astilbe`; `astilbe <subcommand> --help` describes
 | Fusion with a sparse model | `fuse`, `fusion-summary` |
 | Smaller indexes | `compress`, `compression-summary` |
 
-[examples/plaid](examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring.
+[examples/plaid](examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring. [examples/pooling](examples/pooling) scores them after Sentence Transformers' token pooling.
 
 [docs/reproduce.md](docs/reproduce.md) gives the commands behind each figure of the model card, in order, with the values they gave.
 
