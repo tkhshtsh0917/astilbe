@@ -25,4 +25,4 @@ print(model.similarity(queries, documents))  # MaxSim, higher is more relevant
 - **Lengths**: queries are read up to 256 tokens and documents up to 512. For long documents, set `model[0].document_length = 8192`; the model was trained at 512 tokens.
 - **Vectors**: one 128-dimensional vector per token, the prompt and the special tokens included, at unit length.
 
-The model card has the figures, the training data and the limitations. [Fuse with a sparse model](../guides/fusion.md) shows how its score is combined with that of muscari-ja-310m-sae, and [Smaller indexes](../guides/compression.md) what int8 vectors and Ward pooling cost.
+The model card has the figures, the training data and the limitations. [Fuse with a sparse model](../guides/fusion.md) shows how its score is combined with that of muscari-ja-310m-sae, and [Smaller indexes](../guides/compression.md) what int8 vectors cost and how to merge vectors without merging the prompt.

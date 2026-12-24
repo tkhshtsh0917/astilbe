@@ -7,6 +7,7 @@ This page gives the commands behind each figure of the [model card](https://hugg
 - **The code**: this package is the scripts that produced the figures, rewritten as one command, `astilbe`.
 - **Run with this package**: fusion and compression of the published model (section 5) were measured with the package itself, from the export of the test sets on.
 - **Checked against the scripts**: training, selection, the two choices, the summaries and the scoring of stored vectors. On small CPU inputs, these gave the same outputs as the scripts that were run, under transformers 5.24.0. For training without the contrastive term, the weights and the logs were identical.
+- **Merging with the prompt kept apart** (section 5): `examples/pooling` is a shorter form of the script that was run. On two development sets, both gave the same values to four decimals in every arm. The test values have not been measured again with the shorter form.
 - **The PLAID index** (section 6): the scripts of `examples/plaid` are those that were run, without a check of the exact scores against section 5. That check passed on every set.
 - **Compared as code only**: `jmteb` and `vectors` need MTEB, downloads and a GPU, so they were compared with the scripts as code but not run.
 - **`--cut-only`**: it applies the length rule of the first JMTEB runner, which measured JaColBERTv2.5.
@@ -15,7 +16,7 @@ This page gives the commands behind each figure of the [model card](https://hugg
 ## 0. Environment
 
 ```bash
-git clone --branch v0.2.0 https://github.com/tkhshtsh0917/astilbe && cd astilbe
+git clone --branch v0.2.1 https://github.com/tkhshtsh0917/astilbe && cd astilbe
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 ".[eval,fusion,phrases]"
 export TOKENIZERS_PARALLELISM=false
@@ -334,9 +335,60 @@ astilbe compression-summary --baseline $OUT/fusion-test.json --out $OUT/compress
 - **Compression** (`compression-summary`): int8 is "same". Half the vectors (ward2) are "nearly kept", 0.0088 and 0.0055 below the uncompressed means. A third of the vectors (ward3) is 0.0624 and 0.0435 below.
 - These are values of the published seed only.
 
+### Merged with the prompt kept apart
+
+`ward2` and `ward3` above merge every vector of a document, the prompt's included. That is why this model loses so much with them. The vector of the last token of the document prompt, `:`, is nearly the same in every document (cosine 0.997 or more between documents of the development sets examined), and on three of those four sets 52 to 55% of the query tokens match it best (14% on the fourth). It is a common floor under the scores. Merged with words of the text, the floor differs from document to document.
+
+Sentence Transformers' `HierarchicalTokenPooling` can keep leading vectors out of the merging. Four are needed here: the start token and the three tokens of the prompt, `検索`, `文書` and `:`. (The space after `:` is a token of its own before some texts; it is merged like the text.) [examples/pooling](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.1/examples/pooling) scores the stored vectors after it:
+
+```bash
+for t in $RETRIEVAL; do
+  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t \
+    --factors 2,3 --protected 1,4 --leave-out 3 --out $OUT/pooling/512-$t.json
+  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t \
+    --factors 4 --protected 4 --out $OUT/pooling-quarter/512-$t.json
+done
+for t in $LONG; do
+  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-8192-$t \
+    --factors 2,3 --protected 4 --out $OUT/pooling/8192-$t.json
+done
+```
+
+- **Rule, fixed before these values were seen**: a number of vectors is recommended if the mean of the 11 tasks and that of the 5 long sets each fall by at most 0.01, and every task that falls by 0.02 or more is named in the card. The values of `ward2` and `ward3` above were known.
+- **Check**: the unmerged values had to agree with the ones above, within 0.001 at 512 tokens and 0.002 at 8,192. They did on every set.
+- `--workers` sets the number of merging processes; by default there is one per processor. Merging takes most of the time on long documents.
+
+| nDCG@10 | all vectors | half, 4 kept apart | a third, 4 kept apart | a quarter, 4 kept apart | half, 1 kept apart | a third, 1 kept apart | without the vector of `:` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **11 retrieval, 512** | **0.7481** | **0.7449** | **0.7382** | **0.7322** | **0.7370** | **0.6884** | **0.6907** |
+| **5 long, 8,192** | **0.9010** | **0.8990** | **0.8970** | | | | |
+| JaCWIR, 512 | 0.9384 | 0.9309 | 0.9203 | 0.9092 | 0.9319 | 0.9216 | 0.9380 |
+| JaGovFaqs, 512 | 0.7427 | 0.7329 | 0.7098 | 0.6841 | 0.6911 | 0.6049 | 0.6789 |
+| Jaqket, 512 | 0.7451 | 0.7458 | 0.7418 | 0.7329 | 0.7412 | 0.7074 | 0.7213 |
+| MIRACLJa, 512 | 0.7597 | 0.7592 | 0.7550 | 0.7429 | 0.7577 | 0.7548 | 0.7591 |
+| Mintaka, 512 | 0.2873 | 0.2686 | 0.2595 | 0.2704 | 0.2390 | 0.2277 | 0.2460 |
+| MrTyDiJa, 512 | 0.6638 | 0.6580 | 0.6396 | 0.6330 | 0.6575 | 0.6409 | 0.6633 |
+| MultiLongDoc, 512 | 0.2996 | 0.3064 | 0.3022 | 0.3002 | 0.2978 | 0.2189 | 0.2511 |
+| NLPJournalAbsArticle, 512 | 0.9526 | 0.9526 | 0.9529 | 0.9511 | 0.9500 | 0.8210 | 0.8039 |
+| NLPJournalAbsIntro, 512 | 0.9533 | 0.9498 | 0.9502 | 0.9508 | 0.9493 | 0.8036 | 0.6612 |
+| NLPJournalTitleAbs, 512 | 0.9857 | 0.9847 | 0.9849 | 0.9806 | 0.9853 | 0.9811 | 0.9846 |
+| NLPJournalTitleIntro, 512 | 0.9010 | 0.9051 | 0.9037 | 0.8986 | 0.9066 | 0.8910 | 0.8898 |
+| Jaqket, 8,192 | 0.8153 | 0.8149 | 0.8122 | | | | |
+| MultiLongDoc, 8,192 | 0.7256 | 0.7143 | 0.7078 | | | | |
+| NLPJournalAbsArticle, 8,192 | 0.9973 | 0.9973 | 0.9973 | | | | |
+| NLPJournalAbsIntro, 8,192 | 0.9895 | 0.9910 | 0.9912 | | | | |
+| NLPJournalTitleIntro, 8,192 | 0.9773 | 0.9774 | 0.9763 | | | | |
+
+- **Half** as many vectors lower the means by 0.0032 and 0.0020, and no task by 0.02 or more.
+- **A third** as many lower them by 0.0099 and 0.0041. That is within the rule, but only just at 512 tokens: when the queries of each task are resampled, the fall is above 0.01 in 47% of the draws. JaGovFaqs falls by 0.033, Mintaka by 0.028 and Mr. TyDi by 0.024.
+- **A quarter** as many lower the mean at 512 tokens by 0.0159, which is over the limit. It was not measured at 8,192.
+- **One vector kept apart** is the default of the class. It lowers the mean at 512 tokens by 0.0111 and 0.0597.
+- **Vectors left**: averaged over the 16 sets, 52% and 36% with four kept apart.
+- These are values of the published seed only.
+
 ## 6. In a PLAID index
 
-The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.0/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
+The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.1/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
 
 ```bash
 uv venv --python 3.12 .venv-plaid
@@ -385,6 +437,6 @@ done
 
 - **Without pooling**, 4 bits per component change the mean by +0.0009. Probing 32 centroids instead of 8 gives the same values to within 0.0002.
 - **2 bits** cost 0.0025 on the 11 tasks and 0.0250 on MultiLongDoc at 8,192 tokens.
-- **With pooling**, the differences are from exact scoring of the pooled vectors. The loss of pooling itself comes on top (section 5): the order of the arms is the one of exact scoring.
+- **With pooling**, the vectors are those of `ward2` and `ward3`, which do not keep the prompt apart; vectors merged with it kept apart were not measured in an index. The differences are from exact scoring of the pooled vectors. The loss of pooling itself comes on top (section 5): the order of the arms is the one of exact scoring.
 - **Size**: the files a search reads (centroids, codes, residuals and inverted lists), averaged over the 11 sets, against the float16 vectors before pooling.
 - One index per setting, of the published seed. Search speed was not measured.
