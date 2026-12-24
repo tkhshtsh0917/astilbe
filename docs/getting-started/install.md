@@ -3,7 +3,7 @@
 astilbe is installed from its Git tag:
 
 ```bash
-pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.1"
+pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.2"
 ```
 
 | Extra | For | Adds |
@@ -21,7 +21,7 @@ The published figures were made with Python 3.12, PyTorch 2.15.0, transformers 5
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 \
-  "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.1"
+  "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.2"
 ```
 
 Training, `astilbe selection-score` and `astilbe encode` use a GPU when there is one. `astilbe jmteb` needs a CUDA GPU.

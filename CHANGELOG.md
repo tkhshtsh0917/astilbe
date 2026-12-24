@@ -2,7 +2,7 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, the commands and options may change in any minor version; each release says what changed.
 
-## 0.2.2 (unreleased)
+## 0.2.2 (2026-12-25)
 
 The weights and the package code are those of 0.2.0. This release says how to search a large corpus with the model.
 

@@ -20,7 +20,7 @@ This page gives the commands behind each figure of the [model card](https://hugg
 ## 0. Environment
 
 ```bash
-git clone --branch v0.2.1 https://github.com/tkhshtsh0917/astilbe && cd astilbe
+git clone --branch v0.2.2 https://github.com/tkhshtsh0917/astilbe && cd astilbe
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 ".[eval,fusion,phrases]"
 export TOKENIZERS_PARALLELISM=false
@@ -343,7 +343,7 @@ astilbe compression-summary --baseline $OUT/fusion-test.json --out $OUT/compress
 
 `ward2` and `ward3` above merge every vector of a document, the prompt's included. That is why this model loses so much with them. The vector of the last token of the document prompt, `:`, is nearly the same in every document (cosine 0.997 or more between documents of the development sets examined), and on three of those four sets 52 to 55% of the query tokens match it best (14% on the fourth). It is a common floor under the scores. Merged with words of the text, the floor differs from document to document.
 
-Sentence Transformers' `HierarchicalTokenPooling` can keep leading vectors out of the merging. Four are needed here: the start token and the three tokens of the prompt, `検索`, `文書` and `:`. (The space after `:` is a token of its own before some texts; it is merged like the text.) [examples/pooling](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.1/examples/pooling) scores the stored vectors after it:
+Sentence Transformers' `HierarchicalTokenPooling` can keep leading vectors out of the merging. Four are needed here: the start token and the three tokens of the prompt, `検索`, `文書` and `:`. (The space after `:` is a token of its own before some texts; it is merged like the text.) [examples/pooling](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/pooling) scores the stored vectors after it:
 
 ```bash
 for t in $RETRIEVAL; do
@@ -392,7 +392,7 @@ done
 
 ## 6. In a PLAID index
 
-The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.1/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
+The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
 
 ```bash
 uv venv --python 3.12 .venv-plaid

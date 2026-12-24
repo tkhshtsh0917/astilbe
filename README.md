@@ -21,7 +21,7 @@ A multi-vector model keeps one vector per token and scores a query against a doc
 ## Install
 
 ```bash
-pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.1"
+pip install "astilbe[eval,fusion,phrases] @ git+https://github.com/tkhshtsh0917/astilbe@v0.2.2"
 ```
 
 | Extra | For | Adds |
