@@ -13,6 +13,8 @@
 - Santhanam et al., [ColBERTv2: Effective and Efficient Retrieval via Lightweight Late Interaction](https://arxiv.org/abs/2112.01488), NAACL 2022.
 - Clavié, Chaffin and Adams, [Reducing the Footprint of Multi-Vector Retrieval with Minimal Performance Impact via Token Pooling](https://arxiv.org/abs/2409.14683), 2024.
 - Cormack, Clarke and Büttcher, Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods, SIGIR 2009.
+- Mu and Viswanath, [All-but-the-Top: Simple and Effective Postprocessing for Word Representations](https://arxiv.org/abs/1702.01417), ICLR 2018.
+- Martinico, Nardini, Rulli and Venturini, [Multivector Reranking in the Era of Strong First-Stage Retrievers](https://arxiv.org/abs/2601.05200), 2026.
 - Erker et al., Recursive Dense Retrieval, [arXiv 2612.18472](https://arxiv.org/abs/2612.18472).
 
 The licenses of the models and datasets are those their cards list; [NOTICE](https://github.com/tkhshtsh0917/astilbe/blob/main/NOTICE.md) has the attribution of this repository.

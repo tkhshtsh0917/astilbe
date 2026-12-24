@@ -33,7 +33,7 @@ z depends on the documents searched, because each query's scores are divided by 
 
 - A new document that raises a query's maximum shrinks z for every other document, so a ranking can change without its documents changing. Nothing has to be encoded or indexed again, since the division happens at query time.
 - An index split into shards needs the maximum over all of them.
-- z was scaled over the whole corpus here. With a first stage that returns candidates, scaling over the candidates instead was not measured.
+- z can be computed for candidates only. When the sparse model itself picks them, its best document is among them, so the division stays the same. With 50 candidates the mean at 512 tokens is 0.7614, against 0.7618 over all documents ([Search a large corpus](first-stage.md#add-muscaris-score)).
 
 ## Choosing the weights
 

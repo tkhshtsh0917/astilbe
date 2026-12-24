@@ -45,7 +45,7 @@ Every step is a subcommand of `astilbe`; `astilbe <subcommand> --help` describes
 | Fusion with a sparse model | `fuse`, `fusion-summary` |
 | Smaller indexes | `compress`, `compression-summary` |
 
-[examples/plaid](examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring. [examples/pooling](examples/pooling) scores them after Sentence Transformers' token pooling.
+[examples/plaid](examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring. [examples/pooling](examples/pooling) scores them after Sentence Transformers' token pooling. [examples/two_stage](examples/two_stage) ranks the candidates of a first stage (muscari, BM25 or a dense model), with Qdrant, OpenSearch, Elasticsearch or no engine; [Search a large corpus](https://tkhshtsh0917.github.io/astilbe/guides/first-stage/) says which one to use.
 
 [docs/reproduce.md](docs/reproduce.md) gives the commands behind each figure of the model card, in order, with the values they gave.
 

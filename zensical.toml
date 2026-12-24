@@ -17,6 +17,7 @@ nav = [
     { "Use the model" = "getting-started/use-the-model.md" },
   ] },
   { "Guides" = [
+    { "Search a large corpus" = "guides/first-stage.md" },
     { "Train a model" = "guides/train.md" },
     { "Evaluate a model" = "guides/evaluate.md" },
     { "Score from stored vectors" = "guides/stored-vectors.md" },

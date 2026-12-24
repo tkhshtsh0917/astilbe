@@ -2,6 +2,14 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, the commands and options may change in any minor version; each release says what changed.
 
+## 0.2.2 (unreleased)
+
+The weights and the package code are those of 0.2.0. This release says how to search a large corpus with the model.
+
+- [Search a large corpus](docs/guides/first-stage.md): which first stage to put in front of the model and how many candidates it needs, measured on the 11 retrieval tasks at 512 tokens. With 50 candidates from muscari-ja-310m-sae and its score added, the mean is 0.761, against 0.748 for exact scoring with astilbe alone. BM25 alone is not enough even with 1,000 candidates; joined with a mean vector per document, it is with 200.
+- `examples/two_stage`: ranks the candidates of a first stage in Qdrant, OpenSearch and Elasticsearch or without an engine, and measures the numbers above.
+- [Fuse with a sparse model](docs/guides/fusion.md): the sparse score can be scaled over the candidates when the sparse model picks them.
+
 ## 0.2.1 (2026-12-24)
 
 The weights and the package code are those of 0.2.0. This release corrects the advice on storing fewer vectors.

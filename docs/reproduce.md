@@ -9,6 +9,10 @@ This page gives the commands behind each figure of the [model card](https://hugg
 - **Checked against the scripts**: training, selection, the two choices, the summaries and the scoring of stored vectors. On small CPU inputs, these gave the same outputs as the scripts that were run, under transformers 5.24.0. For training without the contrastive term, the weights and the logs were identical.
 - **Merging with the prompt kept apart** (section 5): `examples/pooling` is a shorter form of the script that was run. On two development sets, both gave the same values to four decimals in every arm. The test values have not been measured again with the shorter form.
 - **The PLAID index** (section 6): the scripts of `examples/plaid` are those that were run, without a check of the exact scores against section 5. That check passed on every set.
+- **Behind a first stage** (section 7): the scripts of `examples/two_stage` are shorter forms of those that were run.
+    - `first_stages.py` and `summarize.py` gave the same values for every query and the same losses: the first on a part of a development set (300 queries, 6,002 documents), the second on the results of the 11 test sets.
+    - `in_qdrant.py` was run against a Qdrant server on that part and gave the same values as the longer script.
+    - `in_opensearch.py` and `in_elasticsearch.py` were run against OpenSearch 3.10.1 and Elasticsearch 9.6.0 on the whole of JaGovFaqs. Every value was within 0.0003 of the one computed without an engine. `bm25.py` gave the same 1,000 documents in the same order as the longer script, for every query of that set.
 - **Compared as code only**: `jmteb` and `vectors` need MTEB, downloads and a GPU, so they were compared with the scripts as code but not run.
 - **`--cut-only`**: it applies the length rule of the first JMTEB runner, which measured JaColBERTv2.5.
 - **No GPU rerun**: training and JMTEB-lite have not been run again on a GPU with this package. GPU kernels are not bit-exact from run to run, and a rebuilt training file differs slightly from the one used (section 1). Expect small differences: over three training seeds, the means of the evaluation moved by 0.008 at 512 tokens and 0.009 at 8,192 tokens.
@@ -440,3 +444,91 @@ done
 - **With pooling**, the vectors are those of `ward2` and `ward3`, which do not keep the prompt apart; vectors merged with it kept apart were not measured in an index. The differences are from exact scoring of the pooled vectors. The loss of pooling itself comes on top (section 5): the order of the arms is the one of exact scoring.
 - **Size**: the files a search reads (centroids, codes, residuals and inverted lists), averaged over the 11 sets, against the float16 vectors before pooling.
 - One index per setting, of the published seed. Search speed was not measured.
+
+## 7. Behind a first stage
+
+[examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/two_stage) measures how many candidates a first stage has to give. The first stages are computed exactly from the stores of section 5. BM25 is that of Elasticsearch 9.6.0, with its plugin analysis-kuromoji and the default constants (k1 = 1.2, b = 0.75).
+
+The dense model needs its prompts, which its saved configuration does not have:
+
+```bash
+hf download cl-nagoya/ruri-v3-310m --revision 18b60fb8c2b9df296fb4212bb7d23ef94e579cd3 --local-dir ruri-v3-310m
+python - <<'END'
+import json
+from pathlib import Path
+
+path = Path("ruri-v3-310m/config_sentence_transformers.json")
+config = json.loads(path.read_text()) | {"prompts": {"query": "検索クエリ: ", "document": "検索文書: "}}
+path.write_text(json.dumps(config, ensure_ascii=False, indent=2))
+END
+
+uv pip install elasticsearch==9.6.2
+for t in $RETRIEVAL; do
+  store dense ruri-v3-310m $OUT/sets/$t-test 512 $OUT/stores/dense-512-$t
+  python examples/two_stage/bm25.py --set $OUT/sets/$t-test --url http://localhost:9200 --out $OUT/bm25/$t.npy
+  python examples/two_stage/first_stages.py --set $OUT/sets/$t-test --bm25 $OUT/bm25/$t.npy \
+    --store $OUT/stores/multi-512-$t --sparse $OUT/stores/sparse-512-$t --dense $OUT/stores/dense-512-$t \
+    --out $OUT/first-stages/$t.json
+done
+python examples/two_stage/summarize.py --out $OUT/first-stages.json $OUT/first-stages/*.json
+```
+
+- **Rule, fixed before these values were seen**: N candidates are enough if the loss is at most 0.005, both over the 11 tasks and over the six sets of 10,000 documents or more. The loss is the mean change from exact scoring, with a gain on a task counted as 0. Without that, the gain on MultiLongDoc would hide the losses elsewhere.
+- **Check**: the exact values had to agree with those of section 5, within 0.001. They did on every set.
+- **BM25 was measured twice.** The first run cut words with MeCab and used k1 = 0.9 and b = 0.4. Elasticsearch's own BM25 then turned out to find more of the relevant documents, so the rows with BM25 were measured again with it, under the same rule. The values below are the second ones. The documents and queries were encoded again for them, which moved the exact values by at most 0.0003 on a set. In the first run, BM25 with the mean vector needed 200 candidates instead of 100; the other two numbers were the same.
+- **Mean vectors**: each half of a set's queries is centred with the mean of the other half, so no query takes part in its own correction.
+
+| Loss, 11 tasks / six large sets | 10 | 20 | 50 | 100 | 200 | 500 | 1,000 | Enough |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| muscari | 0.0049 / 0.0047 | 0.0016 / 0.0010 | 0.0005 / 0.0007 | 0.0001 / 0.0002 | 0.0001 / 0.0002 | | | 10 |
+| BM25 + muscari | 0.0083 / 0.0092 | 0.0012 / 0.0001 | 0.0001 / 0.0000 | 0.0000 / 0.0000 | 0.0000 / 0.0000 | | | 20 |
+| dense | 0.0067 / 0.0119 | 0.0030 / 0.0054 | 0.0017 / 0.0031 | 0.0012 / 0.0022 | 0.0008 / 0.0014 | | | 50 |
+| BM25 + mean | 0.0342 / 0.0596 | 0.0177 / 0.0319 | 0.0063 / 0.0112 | 0.0027 / 0.0048 | 0.0014 / 0.0023 | 0.0005 / 0.0009 | 0.0004 / 0.0008 | 100 |
+| BM25 | 0.0715 / 0.1107 | 0.0483 / 0.0695 | 0.0257 / 0.0283 | 0.0180 / 0.0141 | 0.0149 / 0.0084 | 0.0131 / 0.0051 | 0.0118 / 0.0027 | none |
+
+The 95% interval of the loss on the large sets (queries drawn again within each set) crosses the limit of 0.005 for muscari at 10 candidates (0.003 to 0.008) and for BM25 with the mean vector at 100 (0.003 to 0.007). The guide therefore gives the next number, 20 and 200.
+
+| nDCG@10 | exact | muscari 20 | muscari 50, score added | BM25 + muscari 20 | dense 50 | BM25 + mean 200 | BM25 1,000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **mean of the 11** | **0.7481** | **0.7522** | **0.7614** | **0.7556** | **0.7546** | **0.7486** | **0.7376** |
+| JaCWIR (302,638 documents) | 0.9384 | 0.9324 | 0.9368 | 0.9375 | 0.9200 | 0.9368 | 0.9379 |
+| JaGovFaqs (22,794 documents) | 0.7427 | 0.7447 | 0.7609 | 0.7433 | 0.7466 | 0.7415 | 0.7421 |
+| Jaqket (65,802 documents) | 0.7451 | 0.7496 | 0.7570 | 0.7557 | 0.7476 | 0.7417 | 0.7406 |
+| MIRACLJa (105,064 documents) | 0.7597 | 0.7615 | 0.7696 | 0.7646 | 0.7624 | 0.7570 | 0.7568 |
+| Mintaka (1,592 documents) | 0.2873 | 0.2761 | 0.2785 | 0.2752 | 0.3091 | 0.2863 | 0.1739 |
+| MrTyDiJa (93,382 documents) | 0.6638 | 0.6665 | 0.6683 | 0.6636 | 0.6655 | 0.6583 | 0.6559 |
+| MultiLongDoc (10,000 documents) | 0.2996 | 0.3435 | 0.3774 | 0.3688 | 0.3439 | 0.3194 | 0.3141 |
+| NLPJournalAbsArticle (637 documents) | 0.9526 | 0.9547 | 0.9646 | 0.9561 | 0.9571 | 0.9533 | 0.9526 |
+| NLPJournalAbsIntro (637 documents) | 0.9533 | 0.9556 | 0.9623 | 0.9558 | 0.9579 | 0.9534 | 0.9533 |
+| NLPJournalTitleAbs (637 documents) | 0.9857 | 0.9857 | 0.9878 | 0.9857 | 0.9860 | 0.9857 | 0.9857 |
+| NLPJournalTitleIntro (637 documents) | 0.9010 | 0.9044 | 0.9122 | 0.9057 | 0.9046 | 0.9010 | 0.9010 |
+
+| Mean nDCG@10, by the number of candidates | 10 | 20 | 50 | 100 | 200 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| muscari | 0.7493 | 0.7522 | 0.7518 | 0.7510 | 0.7495 |
+| muscari, score added | 0.7543 | 0.7595 | 0.7614 | 0.7619 | 0.7618 |
+| BM25 + muscari | 0.7556 | 0.7556 | 0.7528 | 0.7515 | 0.7498 |
+| dense | 0.7531 | 0.7540 | 0.7546 | 0.7523 | 0.7511 |
+| BM25 + mean | 0.7298 | 0.7395 | 0.7465 | 0.7488 | 0.7486 |
+| BM25 | 0.6963 | 0.7124 | 0.7297 | 0.7353 | 0.7370 |
+
+- **BM25 on Mintaka** stays 0.113 below exact scoring even with 1,000 candidates: a document that shares no word with the query is never a candidate.
+- **The dense model on JaCWIR** loses 0.018 with 50 candidates, the largest fall at a number that is enough.
+- These are values of the published seed only.
+
+### In the engines
+
+One set, JaGovFaqs, was loaded into each engine on a machine with 8 vCPUs of an AMD EPYC 4564P. OpenSearch and Elasticsearch had analysis-kuromoji installed and a heap of 8 GB.
+
+```bash
+uv pip install qdrant-client==1.21.0 opensearch-py==3.2.0 elasticsearch==9.6.2
+t=JaGovFaqsRetrieval
+stored=(--set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t --sparse $OUT/stores/sparse-512-$t)
+python examples/two_stage/in_qdrant.py "${stored[@]}" --url http://localhost:6333 --out $OUT/engines/qdrant.json
+python examples/two_stage/in_opensearch.py "${stored[@]}" --url http://localhost:9200 --out $OUT/engines/opensearch.json
+python examples/two_stage/in_elasticsearch.py "${stored[@]}" --url http://localhost:9200 --out $OUT/engines/elasticsearch.json
+```
+
+- **Rule, fixed beforehand**: a way of searching is reported as confirmed if its nDCG@10 is within 0.002 of the value computed without an engine. For Qdrant, the best 10 of its own MaxSim and of `rerank.py` also had to agree by 99%; they agreed by 99.8%. OpenSearch and Elasticsearch cut words in their own way, so BM25 with the mean vector was only reported there; the guide compares it with the second measurement above, which was made afterwards.
+- **Values and times** are in [Search a large corpus](guides/first-stage.md#in-a-search-engine). The times come from the longer scripts: medians over 200 queries, one at a time, after a warm-up. Those scripts also merged each index of OpenSearch and Elasticsearch into one segment, which the scripts here do not. In OpenSearch, BM25 with the mean vector took 50 ms on the 13 segments that loading left, and 21 ms after merging them.
+- **The scripts here are shorter forms of those that were run** (see [above](#what-was-and-was-not-checked)).

@@ -14,6 +14,8 @@ Each part of astilbe follows a paper or a model card, or is this project's own c
 | Fusion: reciprocal rank fusion | Cormack, Clarke and Büttcher (SIGIR 2009), k = 60 | recorded only |
 | Fusion: readout over several score lists | Recursive Dense Retrieval (Erker et al., [arXiv 2612.18472](https://arxiv.org/abs/2612.18472)) | recorded only |
 | Fusion: weighted sum of scores | | the mean MaxSim plus a weight times the sparse score divided by its query's best |
+| Mean vector as a first stage: taking out the mean that all texts share | the common mean of word vectors in All-but-the-Top (Mu and Viswanath, [arXiv 1702.01417](https://arxiv.org/abs/1702.01417)) | the mean of a text's token vectors; documents and queries each lose their own mean; no other direction is removed |
+| Learned sparse first stage, exact MaxSim over few candidates | for ColBERTv2 in English, Martinico et al. ([arXiv 2601.05200](https://arxiv.org/abs/2601.05200)) | the numbers of candidates, and adding the first stage's score |
 | Token pooling by clustering | Clavié, Chaffin and Adams ([arXiv 2409.14683](https://arxiv.org/abs/2409.14683)) | Ward linkage within windows of 512 tokens, ⌈n / factor⌉ clusters |
 | int8 and sign-bit vectors | | one scale per vector; signs at unit length |
 

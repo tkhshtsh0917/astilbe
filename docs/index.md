@@ -24,6 +24,14 @@ To search with the published model, only Sentence Transformers is needed: start 
 
 <div class="grid cards" markdown>
 
+-   :material-magnify:{ .lg .middle } **Search a large corpus**
+
+    ---
+
+    Which first stage to put in front of the model, how many candidates it needs, and the requests for Qdrant, OpenSearch and Elasticsearch.
+
+    [:octicons-arrow-right-24: Search a large corpus](guides/first-stage.md)
+
 -   :material-school:{ .lg .middle } **Train a model**
 
     ---
