@@ -2,6 +2,14 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, the commands and options may change in any minor version; each release says what changed.
 
+## 0.2.1 (2026-12-24)
+
+The weights and the package code are those of 0.2.0. This release corrects the advice on storing fewer vectors.
+
+- **Merging the vectors of a document**: 0.2.0 advised against keeping a third of the vectors. The loss came from merging the document prompt with the text. With the first four vectors kept apart (`HierarchicalTokenPooling(pool_factor=2, num_protected_tokens=4)` in Sentence Transformers), the published model's mean at 512 tokens falls by 0.003 with half the vectors and by 0.010 with a third, instead of 0.009 and 0.062.
+- `examples/pooling`: scores stored vectors after `HierarchicalTokenPooling`, for any factor and any number of leading vectors kept apart.
+- [docs/reproduce.md](docs/reproduce.md#merged-with-the-prompt-kept-apart) and [Smaller indexes](docs/guides/compression.md) have the steps, the values and the reason.
+
 ## 0.2.0 (2026-12-23)
 
 New weights of [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m), trained without the in-batch contrastive term, and the code behind them.
@@ -17,7 +25,7 @@ New weights of [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh091
 
   - Higher: the two NLP Journal tasks that search with abstracts (by 0.050 and 0.056 at 512 tokens), JaCWIR (0.020), JaGovFaqs (0.016), and MultiLongDoc at 8,192 tokens (0.045, though not at every seed).
   - Lower: MultiLongDoc at 512 tokens (by 0.023, though not at every seed), Jaqket at all three seeds (by 0.011 at 512 tokens and 0.013 at 8,192), and NLP Journal title-intro at 8,192 tokens at all three seeds (by 0.003). On the published seed, MultiLongDoc reranking falls from 0.916 to 0.887.
-  - **Pooled vectors lose more than before.** With half the vectors (Ward clustering), the published model's mean at 512 tokens falls by 0.009 (0.002 in 0.1.0), and with a third of them by 0.062 (0.005 in 0.1.0), to 0.686 against 0.731. To store a third of the vectors, the weights of 0.1.0 are the better choice. int8 vectors cost nothing in either version.
+  - **Pooled vectors lose more than before.** With half the vectors (Ward clustering), the published model's mean at 512 tokens falls by 0.009 (0.002 in 0.1.0), and with a third of them by 0.062 (0.005 in 0.1.0), to 0.686 against 0.731. To store a third of the vectors, the weights of 0.1.0 are the better choice (corrected in 0.2.1: not when the prompt is kept out of the merging). int8 vectors cost nothing in either version.
 - The weight of 0.1 for fusion with muscari-ja-310m-sae now applies to texts read at 512 tokens only, where it raises the mean from 0.748 to 0.762. At 8,192 tokens it lowers the mean.
 - `astilbe train --contrastive-weight`: the weight of the contrastive term; 0 trains on the teacher's scores alone, as the new weights were.
 - `astilbe fuse`, `fusion-summary` and `scoring-check` work without a dense model. `fusion-summary` compares gains with the seed spread of the new weights (0.0083 and 0.0094; 0.0028 and 0.0087 before), which changes no judgement: a gain also has to reach 0.01.
