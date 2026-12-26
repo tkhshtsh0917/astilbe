@@ -1,7 +1,9 @@
 name: release
-# Builds the wheel and the sdist and publishes them with PyPI's Trusted Publishing, so no token is
-# stored anywhere. Run by hand, it publishes to TestPyPI; for a version tag v*, to PyPI. Each target is
-# a GitHub environment (testpypi, pypi) that the trusted publisher on the index names.
+# Runs the checks, builds the wheel and the sdist, and publishes them with PyPI's Trusted Publishing, so
+# no token is stored anywhere. Pushing a version tag v* publishes to PyPI; a run by hand, whatever it is
+# run on, to TestPyPI. Each target is a GitHub environment (testpypi, pypi) that the trusted publisher on
+# the index names. Only the last job can ask for the identity that publishes, and it runs no code of the
+# repository.
 on:
   workflow_dispatch:
   push:
@@ -9,15 +11,12 @@ on:
 permissions:
   contents: read
 jobs:
-  publish:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: ${{ github.ref_type == 'tag' && 'pypi' || 'testpypi' }}
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      UV_PUBLISH_URL: ${{ github.ref_type == 'tag' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -26,11 +25,37 @@ jobs:
         with:
           version: "2026.11.8"
       - name: A tag names the version being released
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push'
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not name version $version"; exit 1; }
       - name: Build the wheel and the sdist
         run: uv build --out-dir dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ github.event_name == 'push' && 'pypi' || 'testpypi' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      UV_PUBLISH_URL: ${{ github.event_name == 'push' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7, for the version of uv in mise.toml
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5
+        with:
+          version: "2026.11.8"
       - name: Publish with Trusted Publishing
         run: uv publish --trusted-publishing always dist/*

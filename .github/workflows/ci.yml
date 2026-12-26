@@ -1,7 +1,9 @@
 name: checks
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call: # by release.yml, before it builds
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,12 +30,16 @@ jobs:
       fail-fast: false
       matrix:
         artifact: ["whl", "tar.gz"]
-        bounds: ["lowest", "newest"]
+        bounds: ["lowest", "lowest-with-extras", "newest"]
         include:
           - bounds: "lowest"
             python: "3.11"
             extras: ""
             constraints: "torch==2.6.0 transformers==5.0.0 sentence-transformers==6.3.0 datasets==3.0.0 pyarrow==17.0.0 numpy==2.0.0 scipy==1.13.0"
+          - bounds: "lowest-with-extras"  # mteb itself needs a later SciPy
+            python: "3.11"
+            extras: "[eval,sparse]"
+            constraints: "torch==2.6.0 transformers==5.0.0 sentence-transformers==6.3.0 datasets==3.0.0 pyarrow==17.0.0 numpy==2.0.0 scipy==1.14.0 mteb==2.28.9 muscari==1.0.0"
           - bounds: "newest"
             python: "3.13"
             extras: "[eval,sparse]"
