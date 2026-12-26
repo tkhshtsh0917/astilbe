@@ -15,9 +15,11 @@ import torch
 from torch import Tensor
 from torch.nn.utils.rnn import pad_sequence
 
+from astilbe.device import device_name
 from astilbe.scoring.stores import Tokens
 
-ELEMENTS = 500_000_000
+# Similarities computed at once, in float32: 2 GB on a GPU, 200 MB on a CPU.
+ELEMENTS = {"cuda": 500_000_000, "cpu": 50_000_000}
 QUERY_BATCH = 64
 
 
@@ -31,7 +33,7 @@ def padded(
 
     ``transform`` maps one text's float32 vectors to the vectors scored in their place.
     """
-    arrays = [np.asarray(tokens.text(i), dtype=np.float32) for i in indices]
+    arrays = [np.array(tokens.text(i), dtype=np.float32) for i in indices]  # copies: a store is read-only
     if transform is not None:
         arrays = [np.asarray(transform(array), dtype=np.float32) for array in arrays]
     vectors = [torch.from_numpy(array) for array in arrays]
@@ -48,8 +50,8 @@ def token_maxima(queries: Tensor, documents: Tensor, document_mask: Tensor) -> T
     return similarities.max(dim=-1).values
 
 
-def blocks(lengths: np.ndarray, longest_query: int) -> list[list[int]]:
-    """Document indices by length, cut so a block's similarities with a query batch stay under ``ELEMENTS``."""
+def blocks(lengths: np.ndarray, longest_query: int, elements: int) -> list[list[int]]:
+    """Document indices by length, cut so a block's similarities with a query batch stay under ``elements``."""
     order = np.argsort(lengths, kind="stable").tolist()
     found: list[list[int]] = []
     start = 0
@@ -57,7 +59,7 @@ def blocks(lengths: np.ndarray, longest_query: int) -> list[list[int]]:
         size = start + 1
         while (
             size < len(order)
-            and (size + 1 - start) * int(lengths[order[size]]) * longest_query * QUERY_BATCH <= ELEMENTS
+            and (size + 1 - start) * int(lengths[order[size]]) * longest_query * QUERY_BATCH <= elements
         ):
             size += 1
         found.append(order[start:size])
@@ -82,7 +84,7 @@ def score_matrix(
         transform: applied to each document's vectors before scoring (see ``padded``).
     """
     torch.backends.cuda.matmul.allow_tf32 = False
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(device_name())
     query_lengths = queries.lengths()
     if weights is None:
         weights = [np.ones(length, dtype=np.float32) for length in query_lengths]
@@ -96,7 +98,7 @@ def score_matrix(
         batches.append((indices, vectors, batch_weights))
 
     scores = np.empty((len(queries), len(documents)), dtype=np.float32)
-    for block in blocks(documents.lengths(), int(query_lengths.max())):
+    for block in blocks(documents.lengths(), int(query_lengths.max()), ELEMENTS[device.type]):
         vectors, mask = padded(documents, block, device, transform)
         for indices, query_vectors, batch_weights in batches:
             maxima = token_maxima(query_vectors, vectors, mask)

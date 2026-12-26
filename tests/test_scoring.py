@@ -72,6 +72,16 @@ def test_maxsim_by_hand() -> None:
             assert got[q, d] == pytest.approx((best * wq).sum() / wq.sum(), abs=1e-4)
 
 
+def test_blocks_hold_every_document_once_and_stay_small() -> None:
+    lengths = np.random.default_rng(0).integers(1, 50, 200)
+    limit = 40 * 10 * maxsim.QUERY_BATCH * 8
+    found = maxsim.blocks(lengths, 10, limit)
+
+    assert sorted(index for block in found for index in block) == list(range(200))
+    sizes = [len(block) * int(lengths[block].max()) * 10 * maxsim.QUERY_BATCH for block in found]
+    assert len(found) > 1 and all(size <= limit or len(block) == 1 for size, block in zip(sizes, found, strict=True))
+
+
 def test_a_float32_store_keeps_vectors_exactly(tmp_path: Path) -> None:
     vectors = np.random.default_rng(0).standard_normal((5, 4)).astype(np.float32)
     made = stores.new_tokens(tmp_path, "documents", [2, 3], 4, "float32")

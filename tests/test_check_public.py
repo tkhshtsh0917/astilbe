@@ -32,6 +32,7 @@ def test_a_home_directory_or_a_private_folder_is_reported(tmp_path: Path, monkey
     assert script.local_paths(["clean.md", "leaky.md", "binary.bin"]) == ["leaky.md:2", "leaky.md:3"]
 
 
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="the source archive has no Git index")
 def test_the_tracked_files_of_this_repository_name_no_local_path() -> None:
     script = load_script()
 

@@ -13,6 +13,7 @@ Added:
 - `astilbe train`: `--query-prompt`, `--document-prompt`, options for every column, Parquet, JSON Lines and CSV files, any number of negatives, several negative columns, `--max-steps`, the learning rates, the warm-up, the weight of the KL term, the scale of the scores and the lengths of the saved model. The teacher's scores are read only when they are used.
 - `astilbe mteb` runs any MTEB tasks, and on a CPU too; `--benchmark jmteb-lite` names the tasks of JMTEB-lite. `astilbe mteb-summary` takes groups of tasks.
 - `astilbe vectors --sets`, `astilbe sets export --languages`, `astilbe compress --arms pcaN` for any number of dimensions.
+- Scoring from stored vectors works within about 1 GB of memory on a CPU: it computes smaller blocks there. On a GPU nothing changes.
 - `astilbe fuse`: reciprocal rank fusion and the readout of Recursive Dense Retrieval over the models that are there, two at least; they needed all three before.
 
 Changed:
