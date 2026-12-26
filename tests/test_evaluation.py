@@ -48,15 +48,19 @@ def test_evaluate_reads_a_score_matrix_of_one_set(tiny: dict[str, Path], tmp_pat
 
 
 def test_the_test_split_is_used_and_else_the_only_one() -> None:
-    assert summary.task_score({"dev": [0.1], "test": [0.2]}) == 0.2
-    assert summary.task_score({"dev": [0.3]}) == 0.3
-    with pytest.raises(ValueError):
-        summary.task_score({"test": [0.1, 0.2]})
+    assert summary.task_score({"dev": {"default": 0.1}, "test": {"default": 0.2}}) == 0.2
+    assert summary.task_score({"dev": {"default": 0.3}}) == 0.3
+    with pytest.raises(ValueError, match="several subsets: ja, en"):
+        summary.task_score({"test": {"ja": 0.1, "en": 0.2}})
+    with pytest.raises(ValueError, match="which split"):
+        summary.task_score({"dev": {"default": 0.1}, "train": {"default": 0.2}})
 
 
 def runs_file(path: Path, rows: list[tuple[str, int, str, float]]) -> Path:
     """A runs.jsonl of ``(model, length, task, score)``."""
-    lines = [{"model": m, "length": n, "task": t, "main_score": {"test": [s]}} for m, n, t, s in rows]
+    lines = [
+        {"model": m, "document_length": n, "task": t, "main_score": {"test": {"default": s}}} for m, n, t, s in rows
+    ]
     path.write_text("\n".join(json.dumps(line) for line in lines) + "\n")
     return path
 
@@ -106,27 +110,29 @@ def test_mteb_runs_are_recorded_and_resumed(
 
     asked: list[tuple[str, object]] = []
 
-    def run_task(model: object, name: str, languages: object, batch_size: int) -> dict[str, list[float]]:
+    def run_task(model: object, name: str, languages: object, batch_size: int) -> dict[str, dict[str, float]]:
         asked.append((name, languages))
-        return {"test": [0.5]}
+        return {"test": {"default": 0.5}}
 
     monkeypatch.setattr(benchmark, "run_task", run_task)
-    common = ["--model", str(tiny["multi"]), "--length", "64", "--results", str(tmp_path / "runs")]
+    common = ["--model", str(tiny["multi"]), "--document-length", "64", "--results", str(tmp_path / "runs")]
     benchmark.main([*common, "--tasks", "A", "B"])
-    benchmark.main([*common, "--tasks", "B", "C", "--languages", "jpn"])
-    benchmark.main([*common[:2], "--length", "32", *common[4:], "--tasks", "A"])
+    benchmark.main([*common, "--tasks", "B", "C"])
+    benchmark.main([*common, "--tasks", "C", "--languages", "jpn"])
+    benchmark.main([*common, "--tasks", "A", "--cut-only"])
+    benchmark.main([*common[:2], "--document-length", "32", *common[4:], "--tasks", "A"])
 
-    assert asked == [("A", None), ("B", None), ("C", ["jpn"]), ("A", None)]
+    assert asked == [("A", None), ("B", None), ("C", None), ("C", ["jpn"]), ("A", None), ("A", None)]
     rows = [json.loads(line) for line in (tmp_path / "runs" / "runs.jsonl").read_text().splitlines()]
-    assert [(row["task"], row["length"], row["settings"]["document_length"]) for row in rows] == [
-        ("A", 64, 64), ("B", 64, 64), ("C", 64, 64), ("A", 32, 32),
+    assert [(row["task"], row["document_length"], row["settings"]["document_length"]) for row in rows] == [
+        ("A", 64, 64), ("B", 64, 64), ("C", 64, 64), ("C", 64, 64), ("A", 64, 64), ("A", 32, 32),
     ]  # fmt: skip
     assert "B: done before" in capsys.readouterr().out
 
 
 def test_vectors_counts_the_documents_of_a_set(tiny: dict[str, Path], tmp_path: Path) -> None:
     folder = tiny["sets"] / "dev-a"
-    options = ["--model", str(tiny["multi"]), "--length", "24", "--sets", str(folder), "--check", "8"]
+    options = ["--model", str(tiny["multi"]), "--document-length", "24", "--sets", str(folder), "--check", "8"]
     cli.main(["vectors", *options, "--out", str(tmp_path / "v.json")])
     result = json.loads((tmp_path / "v.json").read_text())
     entry = result["corpora"][str(folder)]

@@ -9,6 +9,8 @@ import sentence_transformers
 import torch
 
 from astilbe.device import device_name
+from astilbe.kinds import check_kind
+from astilbe.lengths import read_at
 
 
 def load_multi(
@@ -25,7 +27,11 @@ def load_multi(
     own shorter document length is kept (JaColBERTv2.5 reads documents at 300). A model whose own code changes
     the architecture (LFM2.5-ColBERT makes LFM2 bidirectional) is read wrongly without ``trust_remote_code``,
     so the flag is recorded with the settings.
+
+    Raises:
+        SystemExit: when the model was not saved as a multi-vector one.
     """
+    check_kind(name, "multi", revision)
     model = sentence_transformers.MultiVectorEncoder(
         name,
         revision=revision,
@@ -41,10 +47,7 @@ def load_multi(
         if backbone.max_seq_length is None or backbone.max_seq_length > length:
             backbone.max_seq_length = length
     else:
-        positions = backbone.auto_model.config.max_position_embeddings
-        backbone.document_length = min(length, positions)
-        if before["max_seq_length"] is None or not length - 1 <= before["max_seq_length"] <= length:
-            backbone.max_seq_length = min(length, positions)
+        read_at(backbone, length)
 
     settings = {
         "loaded": before,
@@ -59,9 +62,16 @@ def load_multi(
 
 
 def load_dense(name: str, revision: str | None, length: int) -> tuple[Any, dict[str, Any]]:
-    """MTEB's own entry for a dense model, or a local directory as it is, in float32 with ``length`` tokens."""
+    """MTEB's own entry for a dense model, or a local directory as it is, in float32 with ``length`` tokens.
+
+    An entry of MTEB decides by itself whether its model runs code of its own.
+
+    Raises:
+        SystemExit: when the model was saved as another kind.
+    """
     import mteb  # the ``eval`` extra; imported here so that the multi-vector path does not need it
 
+    check_kind(name, "dense", revision)
     wrapper: Any  # a Sentence Transformers wrapper of MTEB either way
     options: dict[str, Any] = {"device": device_name(), "model_kwargs": {"dtype": torch.float32}}
     if Path(name).is_dir():

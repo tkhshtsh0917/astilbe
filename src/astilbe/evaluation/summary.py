@@ -3,7 +3,7 @@
     astilbe mteb-summary RUNS.jsonl [RUNS.jsonl ...] [--group web=TaskA,TaskB]
     astilbe mteb-summary RUNS.jsonl [RUNS.jsonl ...] --benchmark jmteb-lite
 
-The score of a task is its test split, or its only split when it has no test split. A column is a model, or a model
+The score of a task is its test split, or its only split when it has no test split, on its one subset. A column is a model, or a model
 at a length when the files hold several. A mean is given when every task of its group is there. A benchmark names
 the order of its tasks and its groups.
 """
@@ -17,18 +17,19 @@ from pathlib import Path
 from astilbe.evaluation.presets import PRESETS
 
 
-def task_score(main_score: dict[str, list[float]]) -> float:
-    """The test split's score, or the only split's score; a task with subsets is not expected here.
+def task_score(main_score: dict[str, dict[str, float]]) -> float:
+    """The test split's score, or the only split's, on the one subset.
 
     Raises:
-        ValueError: when the split to use has more or fewer than one score.
+        ValueError: when there are several splits without a test split, or when the split has several subsets.
     """
+    if "test" not in main_score and len(main_score) != 1:
+        raise ValueError(f"which split to use of {', '.join(main_score)}?")
     split = "test" if "test" in main_score else next(iter(main_score))
-    values = main_score[split]
-    if len(values) != 1:
-        raise ValueError(f"expected one score in split {split}, got {values}")
+    if len(main_score[split]) != 1:
+        raise ValueError(f"split {split} has several subsets: {', '.join(main_score[split])}; run them one by one")
 
-    return values[0]
+    return next(iter(main_score[split].values()))
 
 
 def load(paths: list[Path], skip: set[str]) -> dict[str, dict[str, float]]:
@@ -37,13 +38,13 @@ def load(paths: list[Path], skip: set[str]) -> dict[str, dict[str, float]]:
     Raises:
         ValueError: when a model has the same task twice at one length.
     """
-    rows = [json.loads(line) for path in paths for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = [json.loads(line) for path in paths for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
     rows = [row for row in rows if row["model"] not in skip]
-    several = len({row.get("length") for row in rows}) > 1
+    several = len({row["document_length"] for row in rows}) > 1
 
     table: dict[str, dict[str, float]] = {}
     for row in rows:
-        name = f"{row['model']} ({row['length']})" if several else row["model"]
+        name = f"{row['model']} ({row['document_length']})" if several else row["model"]
         scores = table.setdefault(name, {})
         if row["task"] in scores:
             raise ValueError(f"{name} has {row['task']} twice")

@@ -1,7 +1,7 @@
 """Retrieval metrics computed from a matrix of scores, queries by documents.
 
-nDCG@k is the one of the selection score: graded gains from the qrels, a judged score of 0 or less not
-relevant, the ideal ranking from all relevant documents of the query.
+nDCG@k: graded gains from the qrels, a judged score of 0 or less not relevant, the ideal ranking from all relevant
+documents of the query, also those the corpus lacks.
 """
 
 from __future__ import annotations
@@ -15,14 +15,20 @@ from astilbe.scoring.sets import Qrels
 
 
 def top(scores: np.ndarray, depth: int) -> np.ndarray:
-    """Indices of the ``depth`` best documents of each query, best first, ``(queries, depth)``."""
+    """Indices of the ``depth`` best documents of each query, best first, ``(queries, depth)``.
+
+    Raises:
+        ValueError: when a score is not a number.
+    """
+    if np.isnan(scores).any():
+        raise ValueError("some scores are not numbers")
     depth = min(depth, scores.shape[1])
     indices: np.ndarray = torch.from_numpy(scores).topk(depth, dim=1).indices.numpy()
     return indices
 
 
 def ndcg(ranked: list[str], relevance: dict[str, int], depth: int = 10) -> float:
-    """nDCG@depth of one ranking, as the selection score computes it (``astilbe.evaluation.selection.ndcg``)."""
+    """nDCG@depth of one ranking, best first."""
     gains = sorted((score for score in relevance.values() if score > 0), reverse=True)
     dcg = sum(max(relevance.get(doc, 0), 0) / math.log2(rank + 2) for rank, doc in enumerate(ranked[:depth]))
     ideal = sum(gain / math.log2(rank + 2) for rank, gain in enumerate(gains[:depth]))

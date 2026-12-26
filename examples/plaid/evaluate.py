@@ -40,8 +40,7 @@ def main() -> None:
 
     corpus, texts, qrels = read_set(args.set)
     doc_ids, query_ids = list(corpus), list(texts)
-    if stores.load_ids(args.store)[:2] != (doc_ids, query_ids):
-        raise SystemExit("the store holds other documents or queries than the set")
+    stores.check_set(args.store, corpus, texts)
 
     def value(rows: list[list[int]]) -> float:
         """Mean nDCG@10 of rankings of document positions."""

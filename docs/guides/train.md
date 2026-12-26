@@ -18,11 +18,11 @@ The model in `runs/model/final` loads with Sentence Transformers alone: `MultiVe
 | --- | --- | --- |
 | `--query-column` | `query` | the query |
 | `--positive-column` | `positive` | a relevant document |
-| `--negative-columns` | `negatives` | a negative, or a list of them; several columns can be named |
+| `--negative-columns` | `negatives` | a negative, or in Parquet and JSON Lines a list of them; several columns can be named |
 | `--positive-score-column` | `positive_score` | the teacher's score of the relevant document |
 | `--negative-score-columns` | `negative_scores` | the teacher's scores of the negatives, in the same order |
 
-- **Every row needs the same number of negatives.** `--negatives N` uses the first `N` of each row; without it, the number of the first row counts. A row with fewer stops the command.
+- **Every row needs the same number of negatives.** `--negatives N` uses the first `N` of each row; without it, the number of the first row counts. A row with fewer stops the command, and so does one whose scores are not as many as its negatives or not finite. In a CSV file a cell is one text: name one column per negative.
 - **The scores are read only with `--teacher-temperature`.** They are the raw scores (logits) of a cross-encoder. For a file without them:
 
     ```python
@@ -62,11 +62,11 @@ Two terms come from one forward pass:
 
 ## The run
 
-- **Defaults**: one pass over the rows (`--max-steps` for another length), 32 rows per step, learning rate 2e-5 and 1e-4 for the projection, 5% of the steps with a rising rate and a linear decay, gradient clipping at 1, bfloat16 (`--no-bf16` for float32), gradient checkpointing, no duplicate texts within a batch.
+- **Defaults**: one pass over the rows (`--max-steps` for another length), 32 rows per step, learning rate 2e-5 and 1e-4 for the projection, 5% of the steps with a rising rate and a linear decay, gradient clipping at 1, bfloat16 where the device has it (`--no-bf16` for float32 there too), gradient checkpointing, no duplicate texts within a batch.
 - **`--save-steps 1000 2000`** saves the model under `OUT/step-N`; the end of the run is `OUT/final`. `--save-initial` also saves the model before training, as `OUT/step-0`.
 - **`--stop-at N`** ends the run after step `N` while the learning-rate schedule stays that of the whole run, so the model is the one the full run has at step `N`, up to randomness.
 - **`OUT/setup.txt`** records, before training, the modules, the prompts and the tokens of the first query and relevant document: look at it before a long run. `OUT/log_history.json` holds the loss and its two terms at every logged step.
-- `OUT` must not exist.
+- `OUT` must not exist. A model whose weights are no longer finite is not saved: the command stops there.
 
 Longer is not always better: check several steps on [sets of your own](evaluate.md). The published model stops at a quarter of a pass, because its results on FAQ fell with every further step ([the values](../reproduce.md#the-checkpoint)).
 

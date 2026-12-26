@@ -2,15 +2,18 @@
 
     astilbe <subcommand> [options]
     astilbe <subcommand> --help
+    astilbe --version
 
 Each subcommand's module is imported only when it runs, so a step that needs an optional extra
-(``eval`` or ``sparse``) does not make the others need it.
+(``eval`` or ``sparse``) does not make the others need it. Some steps need one only for some of their options.
 """
 
 from __future__ import annotations
 
 import importlib
 import sys
+
+from astilbe import __version__
 
 COMMANDS = {
     "train": ("astilbe.training.train", "main", "train a multi-vector or dense model"),
@@ -45,20 +48,22 @@ def main(argv: list[str] | None = None) -> None:
     if not arguments or arguments[0] in ("-h", "--help"):
         print(usage())
         sys.exit(0 if arguments else 2)
+    if arguments[0] == "--version":
+        print(__version__)
+        sys.exit(0)
     if arguments[0] not in COMMANDS:
         print(f"unknown subcommand: {arguments[0]}\n\n{usage()}", file=sys.stderr)
         sys.exit(2)
 
     module, function, _ = COMMANDS[arguments[0]]
     try:
-        loaded = importlib.import_module(module)
+        getattr(importlib.import_module(module), function)(arguments[1:])
     except ModuleNotFoundError as missing:
-        extra = EXTRAS.get(str(missing.name), "")
-        hint = f'; install it with pip install "astilbe[{extra}]"' if extra else ""
-        print(f"astilbe {arguments[0]} needs the package {missing.name}{hint}", file=sys.stderr)
+        extra = EXTRAS.get(str(missing.name))
+        if extra is None:
+            raise
+        print(f'this needs the package {missing.name}: pip install "astilbe[{extra}]"', file=sys.stderr)
         sys.exit(2)
-
-    getattr(loaded, function)(arguments[1:])
 
 
 if __name__ == "__main__":

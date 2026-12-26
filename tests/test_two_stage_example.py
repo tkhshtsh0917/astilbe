@@ -62,8 +62,9 @@ def made(tmp_path_factory: pytest.TempPathFactory) -> Path:
         tokens.vectors[:] = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
         rows = np.where(rng.random((len(names), 50)) < 0.2, rng.random((len(names), 50)), 0).astype(np.float32)
         stores.save_sparse(root / "sparse", side, sp.csr_matrix(rows))
+    corpus, queries, _ = read_set(root / "Made-test")
     for store in ("multi", "sparse"):
-        stores.save_ids(root / store, *ids, "digest")
+        stores.save_ids(root / store, corpus, queries)
 
     ranking = np.stack([rng.permutation(DOCUMENTS) for _ in range(QUERIES)]).astype(np.int32)
     ranking[:, 25:], ranking[-1] = -1, -1

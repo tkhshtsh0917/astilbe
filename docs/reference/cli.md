@@ -1,6 +1,6 @@
 # Command line
 
-`astilbe --help` lists the subcommands; `astilbe <subcommand> --help` lists every option of one, with what it reads and writes. A subcommand is imported only when it runs; one that needs a missing extra says which. Every subcommand stops if its output exists, and makes the folder of its output when needed, except `astilbe mteb`, which appends to `runs.jsonl` and skips the tasks already there. Options have to be written in full.
+`astilbe --help` lists the subcommands; `astilbe <subcommand> --help` lists every option of one, with what it reads and writes. A subcommand is imported only when it runs; one that needs a missing extra says which. Every subcommand stops if its output exists, makes the folder of its output when needed, and refuses an option that would have no effect, except `astilbe mteb`, which appends to `runs.jsonl` and skips the tasks already there. Options have to be written in full.
 
 | Subcommand | What it does | Guide |
 | --- | --- | --- |

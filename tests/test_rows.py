@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -69,3 +70,23 @@ def test_what_cannot_be_used_is_named(tiny: dict[str, Path], tmp_path: Path) -> 
         read_columns([tmp_path / "rows.jsonl"], ["query2"])
     with pytest.raises(ValueError, match="expected a .parquet, .jsonl or .csv file"):
         read_columns([tmp_path / "rows.txt"], ["query"])
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"positive_score": float("nan")}, "row 1 has a score of the teacher that is not finite"),
+        ({"negative_scores": [float("inf"), 0.0]}, "row 1 has a score of the teacher that is not finite"),
+        ({"negative_scores": [0.0, None]}, "row 1 lacks a score"),
+        ({"negative_scores": [9.0, 0.0, 0.0]}, "row 1 has 2 negatives and 3 scores"),
+        ({"positive": None}, "row 1 has no text as its positive"),
+        ({"negatives": ["a", None]}, "row 1 has no text as its negative_2"),
+    ],
+)
+def test_a_row_that_would_spoil_the_training_is_named(tmp_path: Path, change: dict[str, Any], message: str) -> None:
+    row = {
+        "query": "q", "positive": "p", "negatives": ["a", "b"], "positive_score": 1.0, "negative_scores": [0.0, 0.0],
+    }  # fmt: skip
+    (tmp_path / "rows.jsonl").write_text("\n".join(json.dumps(found) for found in (row, row | change)))
+    with pytest.raises(ValueError, match=message):
+        training_rows([tmp_path / "rows.jsonl"], SCORES)

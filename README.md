@@ -56,10 +56,12 @@ astilbe mteb --model runs/model/final --tasks NanoSciFactRetrieval --results out
 Encode once, then measure on the stored vectors: fewer vectors per document, fewer bytes per vector, a dense or a sparse model added.
 
 ```bash
-astilbe encode --kind multi --model runs/model/final --set sets/faq --length 512 --out stores/faq
-astilbe pool --store stores/faq --pool-factor 2 --protected-tokens 4 --out stores/faq-half
-astilbe compress --set sets/faq --store stores/faq-half --arms none,int8,binary --out out/faq-half.json
+astilbe encode --kind multi --model runs/model/final --set sets/faq --document-length 512 --out stores/faq
+astilbe pool --store stores/faq --pool-factor 2 --protected-tokens 3 --out stores/faq-half
+astilbe compress --set sets/faq --store stores/faq-half --arms none int8 binary --out out/faq-half.json
 ```
+
+`--protected-tokens` keeps the special tokens and the document prompt out of the merging: [count them for your model](https://tkhshtsh0917.github.io/astilbe/guides/compression/#merge-vectors-but-not-the-prompt).
 
 [examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/two_stage) ranks the candidates of a first stage (a sparse model, BM25 or a dense model) in Qdrant, OpenSearch and Elasticsearch or without an engine, and [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid) puts stored vectors in a PLAID index and compares it with exact scoring.
 

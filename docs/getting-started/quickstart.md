@@ -56,11 +56,11 @@ More: [Evaluate a model](../guides/evaluate.md).
 Store the vectors once, then measure on the store:
 
 ```bash
-astilbe encode --kind multi --model runs/model/final --set sets/faq --length 512 --out stores/faq
-astilbe pool --store stores/faq --pool-factor 2 --protected-tokens 4 --out stores/faq-half
-astilbe compress --set sets/faq --store stores/faq-half --arms none,int8 --out out/faq-half.json
+astilbe encode --kind multi --model runs/model/final --set sets/faq --document-length 512 --out stores/faq
+astilbe pool --store stores/faq --pool-factor 2 --protected-tokens 3 --out stores/faq-half
+astilbe compress --set sets/faq --store stores/faq-half --arms none int8 --out out/faq-half.json
 ```
 
-`--protected-tokens` is the number of special tokens and prompt tokens a document starts with.
+`--protected-tokens` is the number of special tokens and prompt tokens a document starts with: here a start token and the two of `passage: `. [Count them for your model](../guides/compression.md#merge-vectors-but-not-the-prompt); without the option only the first vector is kept apart.
 
 More: [Smaller indexes](../guides/compression.md), [Fuse with other models](../guides/fusion.md), [Score from stored vectors](../guides/stored-vectors.md).

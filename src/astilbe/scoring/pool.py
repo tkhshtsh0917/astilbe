@@ -9,13 +9,14 @@ and the tokens of the document prompt at the start of a text: merging a prompt's
 far more accuracy than the merging of the text itself.
 
 POOLED_STORE is a store like any other: ``astilbe score``, ``astilbe compress`` and the examples read it. Its
-queries are links to those of STORE. It must not exist.
+queries are links to those of STORE, so move both together. It must not exist.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import tempfile
 from collections.abc import Iterator
 from multiprocessing import get_context
@@ -48,7 +49,13 @@ def _merge(index: int) -> np.ndarray:
 
 
 def merged_documents(store: Path, factor: int, protected: int, workers: int | None = None) -> Iterator[np.ndarray]:
-    """The merged vectors of every document of a store, in order, computed by ``workers`` processes."""
+    """The merged vectors of every document of a store, in order, computed by ``workers`` processes.
+
+    Raises:
+        ValueError: when the factor is below 1 or the number of protected vectors below 0.
+    """
+    if factor < 1 or protected < 0:
+        raise ValueError(f"cannot merge by a factor of {factor} with {protected} vectors kept apart")
     count = len(stores.open_tokens(store, "documents"))
     with get_context("spawn").Pool(workers, _prepare, (store, factor, protected)) as pool:
         yield from pool.imap(_merge, range(count), chunksize=8)
@@ -84,17 +91,21 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--workers", type=int, default=os.cpu_count(), help="processes that merge")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.pool_factor < 1 or args.protected_tokens < 0 or args.workers < 1:
+        parser.error("--pool-factor and --workers start at 1, --protected-tokens at 0")
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
 
     source = stores.open_tokens(args.store, "documents")
     settings = stores.load_settings(args.store)
+    if "pooled" in settings:
+        raise SystemExit(f"{args.store} is merged already: merge the store it was made from")
     args.out.mkdir(parents=True)
 
     merged = merged_documents(args.store, args.pool_factor, args.protected_tokens, args.workers)
     tokens = write_documents(merged, args.out, source.vectors.shape[1], source.vectors.dtype)
     stores.link_side(args.store, args.out, "queries")
-    stores.save_ids(args.out, *stores.load_ids(args.store))
+    shutil.copyfile(args.store / "ids.json", args.out / "ids.json")
 
     settings["stored"] = settings.get("stored", {}) | {"documents": int(tokens.offsets[-1])}
     settings["pooled"] = {

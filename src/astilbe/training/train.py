@@ -11,7 +11,7 @@ own documents and a teacher's scores, divided by that temperature, is added; the
 
 Before training the run writes what it built to DIR/setup.txt: the modules, the prompts and the tokens of the first
 query and positive. Models are saved under DIR/step-N at ``--save-steps`` and under DIR/final, and the log of the
-losses in DIR/log_history.json. With ``--stop-at N`` the run ends after step N while the learning-rate schedule stays
+losses in DIR/log_history.json. Training autocasts to bfloat16 where the device can, else it runs in float32. With ``--stop-at N`` the run ends after step N while the learning-rate schedule stays
 the one of the full run. DIR must not exist.
 """
 
@@ -34,6 +34,7 @@ from sentence_transformers import (
 from sentence_transformers.base.sampler import BatchSamplers
 from torch import nn
 from transformers import set_seed
+from transformers.utils import is_torch_bf16_gpu_available
 
 from astilbe.training import options
 from astilbe.training.losses import DenseContrastiveDistill, MultiVectorContrastiveDistill
@@ -46,7 +47,7 @@ def build(args: argparse.Namespace) -> tuple[Encoder, nn.Module]:
     weights = {
         "scale": options.SCALES[args.kind] if args.scale is None else args.scale,
         "distill_weight": 0.0 if args.teacher_temperature is None else args.distill_weight,
-        "teacher_temperature": args.teacher_temperature or 1.0,
+        "teacher_temperature": 1.0 if args.teacher_temperature is None else args.teacher_temperature,
         "contrastive_weight": args.contrastive_weight,
     }
     given: dict[str, Any] = {"prompts": options.prompts(args), "model_kwargs": {"dtype": "float32"}}
@@ -71,11 +72,12 @@ def arguments(args: argparse.Namespace, model: Encoder, documents: list[str], st
         "warmup_steps": args.warmup_ratio,
         "lr_scheduler_type": "linear",
         "max_grad_norm": 1.0,
-        "bf16": args.bf16,
+        "bf16": args.bf16 and is_torch_bf16_gpu_available(),
         "activation_checkpointing": True,
         "batch_sampler": BatchSamplers.NO_DUPLICATES,
         "prompts": prompts,
         "logging_steps": args.logging_steps,
+        "logging_nan_inf_filter": False,  # a loss that is not finite is logged as it is
         "save_strategy": "no",
         "report_to": "none",
         "seed": args.seed,
@@ -128,12 +130,16 @@ def main(argv: list[str] | None = None) -> None:
     parser = options.build_parser(str(__doc__))
     args = parser.parse_args(argv)
     options.check(parser, args)
+    if args.out_dir.exists():
+        raise FileExistsError(args.out_dir)
 
     dataset = training_rows(args.data_files, options.columns(args), args.negatives, args.rows, args.seed)
-    args.out_dir.mkdir(parents=True, exist_ok=False)
+    steps = args.max_steps or len(dataset) // args.batch_size
+    options.check_steps(parser, args, steps)
     set_seed(args.seed)  # before the model is built, so that the projection's initial values follow the seed
     model, loss = build(args)
-    trainer = trainer_for(args, model, loss, dataset, args.max_steps or len(dataset) // args.batch_size)
+    args.out_dir.mkdir(parents=True)
+    trainer = trainer_for(args, model, loss, dataset, steps)
     describe(model, trainer, args.out_dir)
 
     lengths = options.saved_lengths(args)

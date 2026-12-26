@@ -4,13 +4,14 @@
     astilbe fuse apply --selected SELECTED.json --out RESULT.json SET=SETDIR:SCORES_DIR ...
 
 SCORES_DIR holds ``multi.npy``, ``dense.npy``, ``sparse.npy`` and ``multi-idf.npy``, or some of them: the
-``(queries, documents)`` matrices of ``astilbe score`` for one set, all in the set's order. ``select`` tries the
+``(queries, documents)`` matrices of ``astilbe score`` for one set, all of the set's own ids. ``select`` tries the
 arms that every set has the matrices for, and ``apply`` stops when a set lacks a matrix that the selected arms
 need. The fused score is ``m + lambda * c + mu * z`` with ``m`` the mean MaxSim, ``c`` the cosine and ``z`` the
 sparse score over its query's best one; the weighted sum and the scaling of ``z`` are this project's choices.
 ``rrf`` is reciprocal rank fusion with k = 60 (Cormack, Clarke and Büttcher, SIGIR 2009) and ``rdr`` the readout
 of Recursive Dense Retrieval (Erker et al., arXiv 2612.18472: each list's top 200 softmaxed at temperature 0.05,
-then averaged), both over the models that every set has, two at least; they have no weights to choose. ``select``
+then averaged), both over the models that every set has, two at least; they have no weights to choose. In ``rrf`` documents with the same
+score share the mean of their ranks, and a query that scores every document the same adds nothing to ``rdr``. ``select``
 picks each arm's weights on the given (development) sets by the mean of their nDCG@10, preferring the smaller
 weights when two choices differ by less than 0.001; ``apply`` scores each set once with the chosen weights. The
 output must not exist.
@@ -25,9 +26,11 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.stats import rankdata
 
+from astilbe.scoring import matrices as files
 from astilbe.scoring import metrics
-from astilbe.scoring.sets import Qrels, read_set
+from astilbe.scoring.sets import Qrels, named, read_set
 
 LAMBDAS = [0, 0.25, 0.5, 0.75, 1, 1.5, 2]
 MUS = [0, 0.1, 0.2, 0.3, 0.5, 1]
@@ -48,16 +51,11 @@ NEEDS: dict[str, tuple[str, ...]] = {
 }
 
 
-def load(argument: str) -> tuple[str, dict[str, np.ndarray], list[str], list[str], Qrels]:
-    """``NAME=SETDIR:SCORES_DIR`` as the set's name, its matrices, query ids, document ids and qrels."""
-    name, paths = argument.split("=", 1)
+def load(name: str, paths: str) -> tuple[str, dict[str, np.ndarray], list[str], list[str], Qrels]:
+    """``SETDIR:SCORES_DIR`` as the set's name, its matrices, query ids, document ids and qrels."""
     set_dir, scores_dir = (Path(part) for part in paths.split(":", 1))
     corpus, queries, qrels = read_set(set_dir)
-    matrices = {path.stem: np.load(path) for path in scores_dir.glob("*.npy")}
-    for key, matrix in matrices.items():
-        if matrix.shape != (len(queries), len(corpus)):
-            raise ValueError(f"{scores_dir / key}.npy is {matrix.shape}, the set is {len(queries)} x {len(corpus)}")
-
+    matrices = {path.stem: files.load(path, corpus, queries) for path in sorted(scores_dir.glob("*.npy"))}
     return name, matrices, list(queries), list(corpus), qrels
 
 
@@ -68,16 +66,21 @@ def scaled_sparse(sparse: np.ndarray) -> np.ndarray:
 
 
 def rrf(matrices: list[np.ndarray]) -> np.ndarray:
-    """Reciprocal rank fusion ``sum 1 / (k + rank)``, ranks from 1."""
-    fused = np.zeros_like(matrices[0])
+    """Reciprocal rank fusion ``sum 1 / (k + rank)``, ranks from 1; equal scores share the mean of their ranks.
+
+    A sparse model gives most documents zero. Ranked in the order of the corpus, they would favour its beginning.
+    """
+    fused = np.zeros(matrices[0].shape, dtype=np.float32)
     for matrix in matrices:
-        ranks = np.argsort(np.argsort(-matrix, axis=1, kind="stable"), axis=1) + 1
-        fused += 1.0 / (RRF_K + ranks)
+        fused += (1.0 / (RRF_K + rankdata(-matrix, method="average", axis=1))).astype(np.float32)
     return fused
 
 
 def rdr_readout(matrices: list[np.ndarray]) -> np.ndarray:
-    """The readout of Recursive Dense Retrieval: each method's top 200 softmaxed at temperature 0.05, averaged."""
+    """The readout of Recursive Dense Retrieval: each method's top 200 softmaxed at temperature 0.05, averaged.
+
+    A method that scores every document of a query the same has no top 200 and adds nothing there.
+    """
     fused = np.zeros_like(matrices[0], dtype=np.float64)
     for matrix in matrices:
         depth = min(RDR_DEPTH, matrix.shape[1])
@@ -85,6 +88,7 @@ def rdr_readout(matrices: list[np.ndarray]) -> np.ndarray:
         values = np.take_along_axis(matrix, top, axis=1).astype(np.float64) / RDR_TEMPERATURE
         weights = np.exp(values - values.max(axis=1, keepdims=True))
         weights /= weights.sum(axis=1, keepdims=True)
+        weights *= matrix.max(axis=1, keepdims=True) > matrix.min(axis=1, keepdims=True)
         np.put_along_axis(fused, top, np.take_along_axis(fused, top, axis=1) + weights, axis=1)
     return (fused / len(matrices)).astype(np.float32)
 
@@ -189,6 +193,32 @@ def select(loaded: list[Any]) -> dict[str, Any]:
     return chosen
 
 
+def apply(chosen: dict[str, Any], loaded: list[Any]) -> dict[str, Any]:
+    """nDCG@10 of each set under every selected arm, and the mean."""
+    check_matrices(chosen, loaded)
+    result = {}
+    for arm, weights in chosen.items():
+        models = tuple(weights.get("models", MODELS))
+        values = per_set(arm, loaded, weights["lambda"], weights["mu"], models)
+        kept = {key: value for key, value in weights.items() if key != "grid"}
+        result[arm] = {**kept, "sets": values, "mean": float(np.mean(list(values.values())))}
+
+    return result
+
+
+def read_selected(path: Path) -> dict[str, Any]:
+    """The arms of a file of ``select``.
+
+    Raises:
+        SystemExit: when the file is another.
+    """
+    found = json.loads(path.read_text(encoding="utf-8"))
+    if "arms" not in found:
+        raise SystemExit(f"{path} is not a file of astilbe fuse select")
+    chosen: dict[str, Any] = found["arms"]
+    return chosen
+
+
 def main(argv: list[str] | None = None) -> None:
     """``astilbe fuse``: ``select`` writes the chosen weights, ``apply`` the scores of each arm."""
     parser = argparse.ArgumentParser(
@@ -198,31 +228,19 @@ def main(argv: list[str] | None = None) -> None:
         allow_abbrev=False,
     )
     parser.add_argument("command", choices=["select", "apply"])
-    parser.add_argument("--selected", type=Path)
+    parser.add_argument("--selected", type=Path, help="apply only: the file that select wrote")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("sets", nargs="+", help="NAME=SETDIR:SCORES_DIR")
     args = parser.parse_args(argv)
+    if (args.command == "apply") != (args.selected is not None):
+        parser.error("--selected goes with apply, which needs it")
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    loaded = [load(argument) for argument in args.sets]
-    if args.command == "select":
-        result: dict[str, Any] = select(loaded)
-    else:
-        chosen = json.loads(args.selected.read_text(encoding="utf-8"))
-        check_matrices(chosen, loaded)
-        result = {
-            arm: {
-                **weights,
-                "sets": per_set(arm, loaded, weights["lambda"], weights["mu"], tuple(weights.get("models", MODELS))),
-            }
-            for arm, weights in chosen.items()
-        }
-        for value in result.values():
-            value.pop("grid", None)
-            value["mean"] = float(np.mean(list(value["sets"].values())))
-    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    loaded = [load(name, paths) for name, paths in named(args.sets).items()]
+    arms_found = select(loaded) if args.command == "select" else apply(read_selected(args.selected), loaded)
+    args.out.write_text(json.dumps({"arms": arms_found}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

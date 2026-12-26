@@ -55,10 +55,10 @@ astilbe fuse apply --selected out/fusion-dev.json --out out/fusion-test.json faq
 | `mv+s` | m + μ z | μ in 0, 0.1, 0.2, 0.3, 0.5, 1 |
 | `d+s` | c + μ z | μ as above |
 | `mv+d+s` | m + λ c + μ z | both grids |
-| `rrf` | reciprocal rank fusion ([Cormack, Clarke and Büttcher](https://doi.org/10.1145/1571941.1572114)), k = 60 | none to choose |
+| `rrf` | reciprocal rank fusion ([Cormack, Clarke and Büttcher](https://doi.org/10.1145/1571941.1572114)), k = 60; equal scores share the mean of their ranks | none to choose |
 | `rdr` | the readout of Recursive Dense Retrieval ([Erker et al.](https://arxiv.org/abs/2612.18472)): each list's top 200 softmaxed at temperature 0.05, averaged | none to choose |
 
-- **A scores folder** holds `multi.npy`, `dense.npy`, `sparse.npy` and `multi-idf.npy`, or some of them.
+- **A scores folder** holds `multi.npy`, `dense.npy`, `sparse.npy` and `multi-idf.npy`, or some of them, as `astilbe score` wrote them for that set.
 - **`select`** tries the arms that every set has the matrices for, and `rrf` and `rdr` over the models that every set has, two at least. It names a matrix that only some of the sets have, and stops when no arm is left.
 - **`apply`** stops when a set lacks a matrix that the selected arms need.
 

@@ -7,6 +7,7 @@ A set is a directory of corpus.jsonl, queries.jsonl and qrels.jsonl (``astilbe.s
 against the whole corpus: by MaxSim for a multi-vector model, by cosine for a dense one. A multi-vector model reads
 documents and queries at its own lengths unless ``--document-length`` and ``--query-length`` say otherwise; a dense
 model has one length, ``--document-length``. ``--scores`` takes the matrix ``astilbe score`` wrote for the one set.
+A model is read as the kind it was saved as, or not at all.
 RESULT.json holds nDCG@10 per set (graded gains from the qrels, a judged score of 0 or less not relevant), the value
 of each query, and the mean over the sets. It must not exist.
 """
@@ -19,7 +20,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import torch
 from sentence_transformers import MultiVectorEncoder, SentenceTransformer
 from sentence_transformers.util.similarity import maxsim
@@ -27,8 +27,10 @@ from torch import Tensor
 from torch.nn.utils.rnn import pad_sequence
 
 from astilbe.device import device_name
-from astilbe.scoring import metrics
-from astilbe.scoring.sets import read_set
+from astilbe.kinds import check_kind
+from astilbe.lengths import read_at
+from astilbe.scoring import matrices, metrics
+from astilbe.scoring.sets import Qrels, read_set
 
 DEPTH = 10
 
@@ -59,11 +61,17 @@ def top_multi(queries: list[Tensor], documents: list[Tensor], device: torch.devi
 
 
 def rank(kind: str, model: Any, corpus: dict[str, str], queries: dict[str, str], batch_size: int) -> list[list[str]]:
-    """The top document ids of each query, in the order of ``queries``."""
+    """The top document ids of each query, in the order of ``queries``.
+
+    Raises:
+        ValueError: when the model gives vectors that are not finite.
+    """
     doc_ids = list(corpus)
     tensors = {} if kind == "multi" else {"convert_to_tensor": True}
     documents = model.encode_document(list(corpus.values()), batch_size=batch_size, **tensors)
     encoded = model.encode_query(list(queries.values()), batch_size=batch_size, **tensors)
+    if not all(bool(torch.isfinite(vector).all()) for side in (documents, encoded) for vector in side):
+        raise ValueError("the model gives vectors that are not finite")
     if kind == "multi":
         ids = top_multi(encoded, documents, torch.device(device_name()))
     else:
@@ -74,7 +82,12 @@ def rank(kind: str, model: Any, corpus: dict[str, str], queries: dict[str, str],
 
 
 def loaded(args: argparse.Namespace) -> MultiVectorEncoder | SentenceTransformer:
-    """The model in float32, reading texts at the lengths asked for."""
+    """The model in float32, reading texts at the lengths asked for.
+
+    Raises:
+        SystemExit: when the model was saved as another kind.
+    """
+    check_kind(args.model, args.kind)
     options: dict[str, Any] = {"device": device_name(), "model_kwargs": {"dtype": torch.float32}}
     if args.kind == "dense":
         dense = SentenceTransformer(args.model, **options)
@@ -85,15 +98,37 @@ def loaded(args: argparse.Namespace) -> MultiVectorEncoder | SentenceTransformer
     multi = MultiVectorEncoder(args.model, **options)
     backbone: Any = multi[0]
     if args.document_length:
-        backbone.document_length = args.document_length
+        read_at(backbone, args.document_length)
     if args.query_length:
         backbone.query_length = args.query_length
     return multi
 
 
+def lengths(kind: str, model: Any) -> dict[str, int | None]:
+    """The tokens a model reads of a document and of a query."""
+    if kind == "dense":
+        limit = getattr(model[0], "max_seq_length", None)
+        return {"document": limit, "query": limit}
+
+    return {"document": model[0].document_length, "query": model[0].query_length}
+
+
+def _judged(directory: Path) -> tuple[dict[str, str], dict[str, str], Qrels]:
+    """A set that has something to evaluate.
+
+    Raises:
+        ValueError: when no query has a relevant document.
+    """
+    corpus, queries, qrels = read_set(directory)
+    if not queries:
+        raise ValueError(f"{directory} has no query with a relevant document")
+
+    return corpus, queries, qrels
+
+
 def of_model(model: Any, directory: Path, args: argparse.Namespace) -> dict[str, float]:
     """nDCG@10 of each query of one set under a model."""
-    corpus, queries, qrels = read_set(directory)
+    corpus, queries, qrels = _judged(directory)
     if args.max_queries:
         queries = dict(list(queries.items())[: args.max_queries])
 
@@ -105,13 +140,10 @@ def of_scores(path: Path, directory: Path) -> dict[str, float]:
     """nDCG@10 of each query of one set under a score matrix.
 
     Raises:
-        ValueError: when the matrix has another shape than the set.
+        ValueError: when the matrix is of another set, or the set has no queries.
     """
-    corpus, queries, qrels = read_set(directory)
-    scores = np.load(path)
-    if scores.shape != (len(queries), len(corpus)):
-        raise ValueError(f"{path} is {scores.shape}, the set is {len(queries)} x {len(corpus)}")
-
+    corpus, queries, qrels = _judged(directory)
+    scores = matrices.load(path, corpus, queries)
     values = metrics.ndcg_per_query(scores, list(queries), list(corpus), qrels)
     return dict(zip(queries, values.tolist(), strict=True))
 
@@ -127,7 +159,7 @@ def parser() -> argparse.ArgumentParser:
     source = found.add_mutually_exclusive_group(required=True)
     source.add_argument("--model", help="Hub id or directory")
     source.add_argument("--scores", type=Path, help="matrix of astilbe score, for one set")
-    found.add_argument("--kind", choices=["multi", "dense"], default="multi")
+    found.add_argument("--kind", choices=["multi", "dense"], default="multi", help="as it was saved (default: multi)")
     found.add_argument("--sets", type=Path, nargs="+", required=True)
     found.add_argument("--document-length", type=int, help="tokens read of a document (default: the model's own)")
     found.add_argument("--query-length", type=int, help="tokens read of a query, multi only (default: the model's own)")
@@ -146,6 +178,10 @@ def main(argv: list[str] | None = None) -> None:
         options.error("two sets have the same folder name")
     if args.scores and len(names) > 1:
         options.error("--scores is the matrix of one set")
+    if args.scores and (args.document_length or args.query_length or args.max_queries):
+        options.error("the lengths and --max-queries are for --model")
+    if args.kind == "dense" and args.query_length:
+        options.error("a dense model has one length: --document-length")
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
 
@@ -153,7 +189,7 @@ def main(argv: list[str] | None = None) -> None:
     model = loaded(args) if args.model else None
     result: dict[str, Any] = {"model": args.model, "kind": args.kind} if model else {"scores": str(args.scores)}
     if model:
-        result["prompts"] = model.prompts
+        result |= {"prompts": model.prompts, "lengths": lengths(args.kind, model), "max_queries": args.max_queries}
 
     result["sets"] = {}
     for name, directory in zip(names, args.sets, strict=True):

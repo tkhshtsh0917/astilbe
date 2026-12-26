@@ -7,6 +7,7 @@ scores in the order of the document columns.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,17 +50,52 @@ def _joined(table: dict[str, list[Any]], names: Sequence[str]) -> list[list[Any]
     ]
 
 
-def _cut(found: list[list[Any]], count: int, what: str) -> list[list[Any]]:
-    """The first ``count`` items of every row.
+def _cut(found: list[list[Any]], count: int) -> list[list[Any]]:
+    """The first ``count`` negatives of every row.
 
     Raises:
         ValueError: when a row has fewer.
     """
     for number, items in enumerate(found):
         if len(items) < count:
-            raise ValueError(f"row {number} has {len(items)} {what}, {count} asked for")
+            raise ValueError(f"row {number} has {len(items)} negatives, {count} asked for")
 
     return [items[:count] for items in found]
+
+
+def _check_texts(found: dict[str, list[Any]]) -> None:
+    """Stops unless every cell is a text.
+
+    Raises:
+        ValueError: naming the row and the column of the first that is not.
+    """
+    for name, cells in found.items():
+        for number, cell in enumerate(cells):
+            if not isinstance(cell, str):
+                raise ValueError(f"row {number} has no text as its {name}: {cell!r}")
+
+
+def _labels(table: dict[str, list[Any]], columns: Columns, negatives: list[list[Any]], count: int) -> list[list[float]]:
+    """The teacher's scores of each row's positive and of its first ``count`` negatives.
+
+    Raises:
+        ValueError: when a row has another number of scores than of negatives, or a score that is not finite.
+    """
+    scores = _joined(table, columns.negative_scores) if columns.negative_scores else [[] for _ in negatives]
+    labels = []
+    for number, (first, rest, texts) in enumerate(
+        zip(table[str(columns.positive_score)], scores, negatives, strict=True)
+    ):
+        if len(rest) != len(texts):
+            raise ValueError(f"row {number} has {len(texts)} negatives and {len(rest)} scores of them")
+        if any(score is None for score in (first, *rest)):
+            raise ValueError(f"row {number} lacks a score of the teacher")
+        label = [float(first), *map(float, rest)]
+        if not all(math.isfinite(score) for score in label):
+            raise ValueError(f"row {number} has a score of the teacher that is not finite")
+        labels.append(label[: count + 1])
+
+    return labels
 
 
 def training_rows(
@@ -75,7 +111,8 @@ def training_rows(
         seed: the order of the rows.
 
     Raises:
-        ValueError: when a row has fewer negatives or scores than used, or when more rows are asked for than there are.
+        ValueError: when a row lacks a text, a negative or a finite score, or when more rows are asked for than there
+            are.
     """
     table = read_columns(files, columns.names())
     n_rows = len(table[columns.query])
@@ -86,14 +123,13 @@ def training_rows(
 
     texts = _joined(table, columns.negatives) if columns.negatives else [[] for _ in range(n_rows)]
     count = len(texts[0]) if negatives is None else negatives
-    texts = _cut(texts, count, "negatives")
+    used = _cut(texts, count)
     found: dict[str, list[Any]] = {"query": table[columns.query], "positive": table[columns.positive]}
-    found |= {f"negative_{i + 1}": [row[i] for row in texts] for i in range(count)}
+    found |= {f"negative_{i + 1}": [row[i] for row in used] for i in range(count)}
+    _check_texts(found)
 
     if columns.positive_score is not None:
-        scores = _cut(_joined(table, columns.negative_scores), count, "scores of negatives")
-        first = table[columns.positive_score]
-        found["label"] = [[float(score), *map(float, rest)] for score, rest in zip(first, scores, strict=True)]
+        found["label"] = _labels(table, columns, texts, count)
 
     dataset = Dataset.from_dict(found).shuffle(seed=seed)
     return dataset if rows is None else dataset.select(range(rows))

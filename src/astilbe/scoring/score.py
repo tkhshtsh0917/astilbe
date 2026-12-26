@@ -5,7 +5,8 @@
 A multi-vector store is scored by mean MaxSim over the query's tokens, a dense store by cosine and a
 sparse store by dot product. ``--weights idf`` weighs each query token of a multi-vector store by the
 IDF of its token id, counted over the documents searched (the store's, or ``--idf-from``'s). ``--part`` scores
-one part of a merged set (``astilbe.scoring.parts``) against that part's own documents only. SCORES.npy must not exist.
+one part of a merged set (``astilbe.scoring.parts``) against that part's own documents only. SCORES.json
+beside the matrix records whose scores they are (``astilbe.scoring.matrices``). Neither may exist.
 """
 
 from __future__ import annotations
@@ -13,10 +14,11 @@ from __future__ import annotations
 import argparse
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from astilbe.scoring import maxsim, parts, stores
+from astilbe.scoring import matrices, maxsim, parts, stores
 
 
 def idf(documents: stores.Tokens) -> dict[int, float]:
@@ -74,8 +76,16 @@ def multi_scores(store: Path, weights: str, idf_from: Path | None, part: str | N
 
 
 def scores_of(store: Path, weights: str, idf_from: Path | None, part: str | None = None) -> np.ndarray:
-    """The ``(queries, documents)`` float32 scores of one store (or of one part of it)."""
+    """The ``(queries, documents)`` float32 scores of one store (or of one part of it).
+
+    Raises:
+        ValueError: when an IDF is asked for where it has no effect.
+    """
     kind = stores.load_settings(store)["model"]["kind"]
+    if weights == "idf" and kind != "multi":
+        raise ValueError(f"{store} is a {kind} store: IDF weights are for multi-vector stores")
+    if idf_from is not None and weights != "idf":
+        raise ValueError("a store to count the IDF over is used only with IDF weights")
     if kind == "multi":
         return multi_scores(store, weights, idf_from, part)
 
@@ -92,6 +102,23 @@ def scores_of(store: Path, weights: str, idf_from: Path | None, part: str | None
     return np.asarray(product.todense(), dtype=np.float32)
 
 
+def record(args: argparse.Namespace) -> dict[str, Any]:
+    """Whose scores a matrix holds, and what it was made from. The digests of the texts are those of a whole store."""
+    documents, queries, digest = stores.load_ids(args.store)
+    rows, columns = ranges(args.store, args.part)
+    whole = args.part is None
+    return {
+        "queries": matrices.side(queries[rows], stores.queries_digest(args.store) if whole else None),
+        "documents": matrices.side(documents[columns], digest if whole else None),
+        "made": {
+            "store": str(args.store),
+            "weights": args.weights,
+            "idf_from": str(args.idf_from) if args.idf_from else None,
+            "part": args.part,
+        },
+    }
+
+
 def main(argv: list[str] | None = None) -> None:
     """``astilbe score``: writes the score matrix of a store."""
     parser = argparse.ArgumentParser(
@@ -106,13 +133,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--part")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.out.exists():
-        raise SystemExit(f"{args.out} exists")
+    if args.idf_from and args.weights != "idf":
+        parser.error("--idf-from needs --weights idf")
+    matrices.check_new(args.out)
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
     start = time.time()
     scores = scores_of(args.store, args.weights, args.idf_from, args.part)
-    np.save(args.out, scores)
+    matrices.save(args.out, scores, record(args))
     print(f"{args.out}: {scores.shape}, {round(time.time() - start)} s", flush=True)
 
 

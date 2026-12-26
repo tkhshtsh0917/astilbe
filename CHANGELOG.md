@@ -14,10 +14,14 @@ Added:
 - `astilbe mteb` runs any MTEB tasks, and on a CPU too; `--benchmark jmteb-lite` names the tasks of JMTEB-lite. `astilbe mteb-summary` takes groups of tasks.
 - `astilbe vectors --sets`, `astilbe sets export --languages`, `astilbe compress --arms pcaN` for any number of dimensions.
 - Scoring from stored vectors works within about 1 GB of memory on a CPU: it computes smaller blocks there. On a GPU nothing changes.
+- What would give a wrong number stops with a message instead: a model read as another kind than it was saved as, or an encoder without a trained projection; a store or a score matrix of another set (`astilbe score` writes a record of the ids and texts beside each matrix); reused documents of a model with other weights; a judged score that is not a whole number; an id or a set's name given twice; a teacher's score that is missing or not finite; a model whose training diverged; an option that has no effect.
+- `astilbe train` runs without a GPU as it is written: bfloat16 is used where the device has it.
 - `astilbe fuse`: reciprocal rank fusion and the readout of Recursive Dense Retrieval over the models that are there, two at least; they needed all three before.
 
 Changed:
 
+- In `rrf`, documents with equal scores share the mean of their ranks. Before, the many documents a sparse model scores 0 were ranked in the order of the corpus. In `rdr`, a model that scores every document of a query the same adds nothing there.
+- An encoder without a limit of positions (T5) can be encoded, and one that counts its positions from the padding index (XLM-RoBERTa) is cut where they end.
 - With the settings of the published model given as options, training gives the same losses and the same weights as 0.2.2, bit for bit, on a small random model on a CPU; so do encoding, scoring, fusion and compression.
 - `mteb` is an optional dependency with a range of versions (2.28.9 or later, below 3) instead of one version. The extra `fusion` is now `sparse`.
 

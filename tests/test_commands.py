@@ -13,7 +13,7 @@ from astilbe.scoring import encode, fuse, parts, score, sets, stores
 
 def encoded(tiny: dict[str, Path], out: Path, set_dir: Path, *extra: str) -> Path:
     """The multi-vector store of one set at 64 tokens."""
-    arguments = ["--kind", "multi", "--model", str(tiny["multi"]), "--set", str(set_dir), "--length", "64"]
+    arguments = ["--kind", "multi", "--model", str(tiny["multi"]), "--set", str(set_dir), "--document-length", "64"]
     encode.main([*arguments, "--query-length", "64", *extra, "--out", str(out)])
     return out
 
@@ -94,12 +94,12 @@ def test_fuse_apply_scores_each_set_with_the_chosen_weights(tmp_path: Path) -> N
     selected = {"multi": {"lambda": 0, "mu": 0}, "mv+d": {"lambda": 0.75, "mu": 0}, "multi-idf": {"lambda": 0, "mu": 0}}
 
     def apply(name: str) -> dict:
-        (tmp_path / f"{name}.json").write_text(json.dumps(selected))
+        (tmp_path / f"{name}.json").write_text(json.dumps({"arms": selected}))
         out = tmp_path / f"{name}-result.json"
         fuse.main(
             ["apply", "--selected", str(tmp_path / f"{name}.json"), "--out", str(out), f"t={set_dir}:{scores_dir}"]
         )
-        return json.loads(out.read_text())
+        return json.loads(out.read_text())["arms"]
 
     with pytest.raises(SystemExit):  # multi-idf was selected but the set has no matrix for it
         apply("first")

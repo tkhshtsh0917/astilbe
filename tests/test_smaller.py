@@ -20,7 +20,18 @@ def store(tiny: dict[str, Path], tmp_path_factory: pytest.TempPathFactory) -> Pa
     out = tmp_path_factory.mktemp("smaller") / "store"
     options = ["--kind", "multi", "--model", str(tiny["multi"]), "--set", str(tiny["sets"] / "dev-b")]
     cli.main(
-        ["encode", *options, "--length", "64", "--query-length", "64", "--precision", "float32", "--out", str(out)]
+        [
+            "encode",
+            *options,
+            "--document-length",
+            "64",
+            "--query-length",
+            "64",
+            "--precision",
+            "float32",
+            "--out",
+            str(out),
+        ]
     )
     return out
 
@@ -44,8 +55,8 @@ def test_compress_reports_every_arm(tiny: dict[str, Path], store: Path, tmp_path
     out = tmp_path / "result.json"
     arms = ["none", "int8", "binary", "pca64", "pca128"]
     options = ["--set", str(tiny["sets"] / "dev-b"), "--store", str(store), "--pca-from", str(store)]
-    cli.main(["compress", *options, "--arms", ",".join(arms), "--out", str(out)])
-    result = json.loads(out.read_text())
+    cli.main(["compress", *options, "--arms", *arms, "--out", str(out)])
+    result = json.loads(out.read_text())["arms"]
 
     assert list(result) == arms
     vectors = result["none"]["vectors_per_document"]
@@ -54,7 +65,9 @@ def test_compress_reports_every_arm(tiny: dict[str, Path], store: Path, tmp_path
     assert result["pca128"]["ndcg@10"] == pytest.approx(result["none"]["ndcg@10"])  # a rotation
 
 
-@pytest.mark.parametrize("extra", [("--arms", "none,ward2"), ("--arms", "pca64")])
+@pytest.mark.parametrize(
+    "extra", [("--arms", "none", "ward2"), ("--arms", "pca64"), ("--arms", "pca999", "--pca-from", ".")]
+)
 def test_compress_refuses_unknown_arms_and_a_pca_without_a_store(
     tiny: dict[str, Path], store: Path, tmp_path: Path, extra: tuple[str, ...]
 ) -> None:
@@ -92,6 +105,13 @@ def test_a_merged_store_is_scored_like_any_other(tiny: dict[str, Path], store: P
     with pytest.raises(ValueError, match="merged documents have no token ids"):
         score.scores_of(merged, "idf", None)
     assert score.scores_of(merged, "idf", store).shape == np.load(tmp_path / "scores.npy").shape
+
+
+@pytest.mark.parametrize(("factor", "protected"), [(0, 1), (2, -1)])
+def test_numbers_that_cannot_merge_are_refused(store: Path, tmp_path: Path, factor: int, protected: int) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        pooled(store, tmp_path / "merged", factor, protected)
+    assert stopped.value.code == 2 and not (tmp_path / "merged").exists()
 
 
 def test_a_missing_store_leaves_no_folder_behind(tmp_path: Path) -> None:

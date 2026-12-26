@@ -15,6 +15,8 @@ import torch
 from sentence_transformers import MultiVectorEncoder, SentenceTransformer
 
 from astilbe.device import device_name
+from astilbe.kinds import check_kind
+from astilbe.lengths import read_at
 
 KINDS = ("multi", "dense", "sparse")
 
@@ -23,14 +25,15 @@ def load(kind: str, name: str, length: int, query_length: int | None) -> tuple[A
     """The model reading documents up to ``length`` tokens, and the settings it ends up with.
 
     ``query_length`` overrides the query limit of a multi-vector model; ``None`` keeps the saved one.
+
+    Raises:
+        SystemExit: when the model was saved as another kind.
     """
+    check_kind(name, kind)
     if kind == "multi":
         model: Any = MultiVectorEncoder(name, device=device_name(), model_kwargs={"dtype": torch.float32})
         backbone: Any = model[0]
-        positions = backbone.auto_model.config.max_position_embeddings
-        backbone.document_length = min(length, positions)
-        if backbone.max_seq_length is None or not length - 1 <= backbone.max_seq_length <= length:
-            backbone.max_seq_length = min(length, positions)
+        read_at(backbone, length)
         if query_length is not None:
             backbone.query_length = query_length
         lengths = {"document_length": backbone.document_length, "query_length": backbone.query_length}

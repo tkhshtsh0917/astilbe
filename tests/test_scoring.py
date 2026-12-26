@@ -18,7 +18,19 @@ def store(tiny: dict[str, Path], tmp_path: Path, kind: str, set_dir: Path, name:
     extra = ["--query-length", "64"] if kind == "multi" else []
     model = tiny["multi"] if kind == "multi" else tiny["dense"]
     encode.main(
-        ["--kind", kind, "--model", str(model), "--set", str(set_dir), "--length", "64", *extra, "--out", str(out)]
+        [
+            "--kind",
+            kind,
+            "--model",
+            str(model),
+            "--set",
+            str(set_dir),
+            "--document-length",
+            "64",
+            *extra,
+            "--out",
+            str(out),
+        ]
     )
     return out
 

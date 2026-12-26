@@ -30,6 +30,15 @@ def test_rrf_and_rdr_by_hand() -> None:
     assert np.allclose(fuse.rdr_readout([a, a[:, ::-1]])[0], (p + p[::-1]) / 2, atol=1e-6)
 
 
+def test_a_method_without_an_opinion_changes_no_ranking() -> None:
+    first, silent = np.array([[0.1, 0.2, 0.9]], dtype=np.float32), np.zeros((1, 3), dtype=np.float32)
+
+    for readout in (fuse.rrf, fuse.rdr_readout):
+        assert np.argsort(-readout([first, silent])[0]).tolist() == [2, 1, 0]
+    assert np.allclose(fuse.rrf([silent])[0], 1 / 62)  # all three share rank 2
+    assert not fuse.rdr_readout([silent]).any()
+
+
 def test_select_finds_the_needed_dense_weight() -> None:
     # Query 0 needs the dense score to beat a strong wrong document of the multi-vector score; query 1
     # is right under both. Any lambda above 0.6 ranks both right; the smallest such grid point is 0.75.
@@ -77,7 +86,7 @@ def test_without_a_dense_model_the_other_arms_keep_their_values(tmp_path: Path) 
         fuse.main(
             ["apply", "--selected", str(tmp_path / f"{name}.json"), "--out", str(tmp_path / f"{name}-2.json"), toy]
         )
-        results[name] = [json.loads((tmp_path / f"{name}{end}.json").read_text()) for end in ("", "-2")]
+        results[name] = [json.loads((tmp_path / f"{name}{end}.json").read_text())["arms"] for end in ("", "-2")]
 
     assert list(results["two"][0]) == ["multi", "sparse", "mv+s", "rrf", "rdr"]
     assert list(results["three"][0]) == [*ARMS, "rrf", "rdr"]
@@ -92,7 +101,7 @@ def test_the_readouts_are_over_the_models_that_were_selected(tmp_path: Path) -> 
     three = write_toy(tmp_path / "three", ["multi", "sparse", "dense"])  # the same multi and sparse scores
     fuse.main(["select", "--out", str(tmp_path / "s.json"), two])
     fuse.main(["apply", "--selected", str(tmp_path / "s.json"), "--out", str(tmp_path / "a.json"), three])
-    selected, applied = (json.loads((tmp_path / f"{name}.json").read_text()) for name in ("s", "a"))
+    selected, applied = (json.loads((tmp_path / f"{name}.json").read_text())["arms"] for name in ("s", "a"))
 
     matrices = {name: np.load(tmp_path / "three" / "scores" / f"{name}.npy") for name in ("multi", "sparse")}
     scores = fuse.arm_scores("rrf", matrices, 0, 0, ("multi", "sparse"))
@@ -127,4 +136,5 @@ def test_select_names_a_matrix_that_only_some_sets_have(tmp_path: Path, capsys: 
     fuse.main(["select", "--out", str(tmp_path / "selected.json"), three, two])
 
     assert "dense.npy is not used: missing in other" in capsys.readouterr().out
-    assert list(json.loads((tmp_path / "selected.json").read_text())) == ["multi", "sparse", "mv+s", "rrf", "rdr"]
+    selected = json.loads((tmp_path / "selected.json").read_text())["arms"]
+    assert list(selected) == ["multi", "sparse", "mv+s", "rrf", "rdr"]

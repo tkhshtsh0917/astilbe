@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import torch
 from sentence_transformers import MultiVectorEncoder, SentenceTransformer
 from transformers import TrainerCallback
 
@@ -15,7 +16,12 @@ def save(model: Encoder, path: Path, lengths: Lengths | None = None) -> None:
     """Saves ``model`` with ``lengths`` as its own: attributes of its transformer and their values.
 
     The lengths the model has now are restored afterwards, so that training goes on as before.
+
+    Raises:
+        ValueError: when a weight is not finite: training diverged, and nothing is saved.
     """
+    if not all(bool(torch.isfinite(weight).all()) for weight in model.parameters()):
+        raise ValueError(f"training diverged: weights are not finite, {path} is not written")
     lengths = lengths or {}
     backbone = model[0]
     before = {name: getattr(backbone, name, None) for name in lengths}

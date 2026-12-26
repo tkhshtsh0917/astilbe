@@ -2,7 +2,7 @@ include LICENSE README.md NOTICE.md CHANGELOG.md
 include mise.toml .python-version zensical.toml
 include uv.lock
 recursive-include docs *.md *.css *.svg
-recursive-include examples *.py
+recursive-include examples *.py *.md
 recursive-include tests *.py
 recursive-include scripts *.py
 recursive-include assets *.py *.md *.svg *.png

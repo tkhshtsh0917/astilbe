@@ -14,8 +14,9 @@ from sentence_transformers.multi_vector_encoder.losses import (
     MultiVectorDistillKLDivLoss,
     MultiVectorMultipleNegativesRankingLoss,
 )
+from transformers.utils import is_torch_bf16_gpu_available
 
-from astilbe.training import train
+from astilbe.training import saving, train
 from astilbe.training.losses import MultiVectorContrastiveDistill
 from astilbe.training.rows import Columns, training_rows
 
@@ -112,6 +113,34 @@ def test_weights_that_cannot_train_are_refused(tiny: dict[str, Path], tmp_path: 
     assert not (tmp_path / "run").exists()
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ("--teacher-temperature", "0"),
+        ("--teacher-temperature", "-4"),
+        ("--negatives", "-1"),
+        ("--batch-size", "64"),
+        ("--save-steps", "2", "9"),
+        ("--stop-at", "3", "--save-steps", "4"),
+    ],
+)
+def test_options_that_would_do_something_else_are_refused(
+    tiny: dict[str, Path], tmp_path: Path, extra: tuple[str, ...]
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        run(tiny, tmp_path / "run", *extra)
+    assert stopped.value.code == 2 and not (tmp_path / "run").exists()
+
+
+def test_a_diverged_model_is_not_saved(tiny: dict[str, Path], tmp_path: Path) -> None:
+    model = MultiVectorEncoder(str(tiny["multi"]), device="cpu")
+    with torch.no_grad():
+        next(model.parameters())[0, 0] = float("nan")
+    with pytest.raises(ValueError, match="training diverged"):
+        saving.save(model, tmp_path / "model")
+    assert not (tmp_path / "model").exists()
+
+
 def test_stop_at_keeps_the_schedule_of_the_full_run(tiny: dict[str, Path], tmp_path: Path) -> None:
     full = run(tiny, tmp_path / "full")
     stopped = run(tiny, tmp_path / "stopped", "--stop-at", "3")
@@ -133,7 +162,17 @@ def test_nothing_is_written_over_or_left_behind(tiny: dict[str, Path], tmp_path:
         run(tiny, tmp_path / "run")
     with pytest.raises(ValueError, match="no column"):
         run(tiny, tmp_path / "other", "--query-column", "missing")
+    with pytest.raises(OSError):  # no such model
+        run(tiny | {"encoder": tmp_path / "nowhere"}, tmp_path / "other")
     assert not (tmp_path / "other").exists()
+
+
+def test_without_a_gpu_the_command_of_the_documentation_runs(tiny: dict[str, Path], tmp_path: Path) -> None:
+    if is_torch_bf16_gpu_available():
+        pytest.skip("this device trains in bfloat16")
+    options = ["--model", tiny["encoder"], "--data-files", tiny["rows"], "--stop-at", "1"]
+    train.main([*map(str, options), "--out-dir", str(tmp_path / "run")])
+    assert (tmp_path / "run" / "final").is_dir()
 
 
 def test_terms_equal_the_built_in_losses(tiny: dict[str, Path]) -> None:

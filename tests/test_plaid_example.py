@@ -49,7 +49,7 @@ def made(tmp_path_factory: pytest.TempPathFactory) -> Path:
         tokens = stores.new_tokens(root / "store", side, [len(text) for text in texts], DIM, "float32")
         tokens.vectors[:] = np.concatenate(texts)
     corpus, texts_by_id, _ = read_set(root / "set")
-    stores.save_ids(root / "store", list(corpus), list(texts_by_id), "digest")
+    stores.save_ids(root / "store", corpus, texts_by_id)
     stores.save_settings(root / "store", {"model": {"kind": "multi"}})
     options = ["--store", str(root / "store"), "--pool-factor", "2", "--workers", "1"]
     cli.main(["pool", *options, "--out", str(root / "merged")])

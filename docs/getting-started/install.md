@@ -11,7 +11,7 @@ Python 3.11 or later. This installs Sentence Transformers 6.3 or later with it.
 | `astilbe[eval]` | `astilbe mteb`, `astilbe sets export` and `astilbe vectors --tasks` | the [MTEB](https://github.com/embeddings-benchmark/mteb) library |
 | `astilbe[sparse]` | `astilbe encode --kind sparse` | [muscari](https://tkhshtsh0917.github.io/muscari/), which loads sparse models |
 
-A subcommand is imported only when it runs, so the others work without an extra; one that needs a missing extra says which. Every command uses a CUDA GPU when there is one, and the CPU otherwise.
+A subcommand is imported only when it runs, so the others work without an extra; one that needs a missing extra says which. Every command uses a CUDA GPU when there is one, and the CPU otherwise. Training a real encoder needs a GPU in practice.
 
 To search with a model that astilbe trained, only Sentence Transformers is needed.
 

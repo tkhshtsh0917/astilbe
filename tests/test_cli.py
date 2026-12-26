@@ -6,7 +6,7 @@ import importlib
 
 import pytest
 
-from astilbe import cli
+from astilbe import __version__, cli
 
 
 def test_the_command_lists_and_refuses(capsys: pytest.CaptureFixture[str]) -> None:
@@ -18,6 +18,10 @@ def test_the_command_lists_and_refuses(capsys: pytest.CaptureFixture[str]) -> No
     with pytest.raises(SystemExit) as unknown:
         cli.main(["no-such-step"])
     assert unknown.value.code == 2
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as version:
+        cli.main(["--version"])
+    assert version.value.code == 0 and capsys.readouterr().out.strip() == __version__
 
 
 def test_every_subcommand_names_an_existing_function() -> None:
@@ -34,5 +38,20 @@ def test_a_missing_extra_is_named(monkeypatch: pytest.MonkeyPatch, capsys: pytes
     monkeypatch.setattr(cli.importlib, "import_module", missing)
     with pytest.raises(SystemExit) as stopped:
         cli.main(["mteb"])
+
+    assert stopped.value.code == 2 and 'pip install "astilbe[eval]"' in capsys.readouterr().err
+
+
+def test_an_extra_missed_while_running_is_named_too(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from astilbe.scoring import sets
+
+    def missing(*_: object) -> None:
+        raise ModuleNotFoundError("No module named 'mteb'", name="mteb")
+
+    monkeypatch.setattr(sets, "task_split", missing)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["sets", "export", "--task", "T", "--split", "test", "--out", "unused"])
 
     assert stopped.value.code == 2 and 'pip install "astilbe[eval]"' in capsys.readouterr().err

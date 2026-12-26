@@ -50,6 +50,7 @@ def test_lengths(
     cut_only: bool,
     expected: tuple[int, int],
 ) -> None:
+    monkeypatch.setattr(loading, "check_kind", lambda *_: None)
     monkeypatch.setattr(loading.sentence_transformers, "MultiVectorEncoder", stand_in(*saved, positions=8192))
     _, settings = loading.load_multi("model", None, length, cut_only=cut_only)
 
@@ -58,6 +59,7 @@ def test_lengths(
 
 
 def test_the_length_is_capped_by_the_position_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(loading, "check_kind", lambda *_: None)
     monkeypatch.setattr(loading.sentence_transformers, "MultiVectorEncoder", stand_in(512, 512, positions=1024))
     _, settings = loading.load_multi("model", None, 8192)
 

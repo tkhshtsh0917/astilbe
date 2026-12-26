@@ -7,7 +7,7 @@ the sign of each component; ``pcaN``, a projection to N dimensions fitted on a s
 ``--pca-from`` (both sides projected). Each arm reports nDCG@10, vectors and bytes per document, counting
 float16 for an uncompressed component. To make fewer vectors instead, see ``astilbe pool``: it writes a store,
 which this command reads like any other. ``--part`` restricts a merged set to one part
-(``astilbe.scoring.parts``). RESULT.json must not exist.
+(``astilbe.scoring.parts``). The store must hold the documents and queries of the set. RESULT.json must not exist.
 """
 
 from __future__ import annotations
@@ -30,9 +30,11 @@ def bytes_per_vector(arm: str, dim: int) -> float:
     """Size of one stored vector of ``dim`` components under an arm.
 
     Raises:
-        ValueError: for an unknown arm.
+        ValueError: for an unknown arm, or a PCA to more dimensions than there are.
     """
     if found := PCA.fullmatch(arm):
+        if not 1 <= int(found[1]) <= dim:
+            raise ValueError(f"{arm}: the vectors have {dim} dimensions")
         return 2 * int(found[1])
     sizes = {"none": 2 * dim, "int8": dim + 2, "binary": dim / 8}
     if arm not in sizes:
@@ -88,17 +90,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--part")
     parser.add_argument("--pca-from", type=Path, help="store whose document tokens the PCA is fitted on")
-    parser.add_argument("--arms", default="none,int8,binary", help="comma-separated: none, int8, binary, pcaN")
+    parser.add_argument(
+        "--arms",
+        nargs="+",
+        default=["none", "int8", "binary"],
+        help="none, int8, binary, pcaN (default: the first three)",
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
 
     corpus, query_texts, qrels = read_set(args.set)
+    stores.check_set(args.store, corpus, query_texts)
     documents, queries, doc_ids, query_ids = restricted(args.store, list(corpus), list(query_texts), args.part)
     dim, length = documents.vectors.shape[1], float(documents.lengths().mean())
     try:
-        sizes = {arm: bytes_per_vector(arm, dim) for arm in args.arms.split(",")}
+        sizes = {arm: bytes_per_vector(arm, dim) for arm in args.arms}
         if args.pca_from is None and any(PCA.fullmatch(arm) for arm in sizes):
             raise ValueError("a pcaN arm needs --pca-from")
     except ValueError as wrong:
@@ -111,7 +119,7 @@ def main(argv: list[str] | None = None) -> None:
         print(arm, {key: round(number, 4) for key, number in result[arm].items()}, flush=True)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    args.out.write_text(json.dumps({"arms": result}, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

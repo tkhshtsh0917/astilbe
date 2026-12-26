@@ -81,12 +81,11 @@ def read(directory: Path, store: Path, sparse: Path) -> Stored:
     """The set at ``directory`` with the stores of the two models.
 
     Raises:
-        SystemExit: when a store holds other documents or queries than the set.
+        ValueError: when a store holds other documents or queries than the set.
     """
     corpus, queries, qrels = read_set(directory)
     for path in (store, sparse):
-        if stores.load_ids(path)[:2] != (list(corpus), list(queries)):
-            raise SystemExit(f"{path} holds other documents or queries than {directory}")
+        stores.check_set(path, corpus, queries)
 
     document_tokens, query_tokens = token_arrays(store, "documents"), token_arrays(store, "queries")
     documents, asked = text_means(document_tokens), text_means(query_tokens)

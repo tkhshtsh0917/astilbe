@@ -33,19 +33,73 @@ def rows(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
+def _with(path: Path, keys: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The rows of a file that all have the given keys.
+
+    Raises:
+        ValueError: naming the row and what it lacks.
+    """
+    found = rows(path)
+    for number, row in enumerate(found):
+        if missing := [key for key in keys if key not in row]:
+            raise ValueError(f"{path}: row {number} has no {', '.join(missing)}, only {', '.join(row)}")
+
+    return found
+
+
+def _unique(path: Path) -> list[dict[str, Any]]:
+    """The rows of a file of texts, whose ids are all different.
+
+    Raises:
+        ValueError: naming an id that is there twice.
+    """
+    found = _with(path, ("id", "text"))
+    seen: set[str] = set()
+    for row in found:
+        if str(row["id"]) in seen:
+            raise ValueError(f"{path} has the id {row['id']} twice")
+        seen.add(str(row["id"]))
+
+    return found
+
+
+def named(arguments: list[str]) -> dict[str, str]:
+    """``NAME=VALUE`` arguments by name.
+
+    Raises:
+        SystemExit: when one has no name, or when a name is there twice.
+    """
+    found: dict[str, str] = {}
+    for argument in arguments:
+        name, _, value = argument.partition("=")
+        if not name or not value:
+            raise SystemExit(f"{argument!r} is not NAME=VALUE")
+        if name in found:
+            raise SystemExit(f"the name {name} is there twice")
+        found[name] = value
+
+    return found
+
+
 def read_set(directory: Path) -> tuple[dict[str, str], dict[str, str], Qrels]:
-    """Corpus texts, the queries that have a relevant document, and the qrels, read as the selection score reads them."""
-    corpus = {}
-    for row in rows(directory / "corpus.jsonl"):
+    """Corpus texts (a title before its text), the queries that have a relevant document, and the qrels.
+
+    Raises:
+        ValueError: when a row lacks a key, when an id is there twice, or when a judged score is not a whole number.
+    """
+    corpus: dict[str, str] = {}
+    for row in _unique(directory / "corpus.jsonl"):
         title = str(row.get("title") or "").strip()
         corpus[str(row["id"])] = f"{title} {row['text']}" if title else str(row["text"])
 
     qrels: Qrels = {}
-    for row in rows(directory / "qrels.jsonl"):
+    for row in _with(directory / "qrels.jsonl", ("query-id", "corpus-id", "score")):
+        if float(row["score"]) != int(row["score"]):
+            raise ValueError(f"{directory / 'qrels.jsonl'}: the score {row['score']} is not a whole number")
         qrels.setdefault(str(row["query-id"]), {})[str(row["corpus-id"])] = int(row["score"])
 
-    queries = {}
-    for row in rows(directory / "queries.jsonl"):
+    queries: dict[str, str] = {}
+    for row in _unique(directory / "queries.jsonl"):
         if any(score > 0 for score in qrels.get(str(row["id"]), {}).values()):
             queries[str(row["id"])] = str(row["text"])
 
@@ -159,7 +213,7 @@ def main(argv: list[str] | None = None) -> None:
         corpus = training_documents(args.data_files, args.columns, args.count, args.seed)
         queries, qrels = {}, {}
     else:
-        corpus, queries, qrels = merged({part.split("=", 1)[0]: Path(part.split("=", 1)[1]) for part in args.parts})
+        corpus, queries, qrels = merged({name: Path(path) for name, path in named(args.parts).items()})
     write_set(args.out, corpus, queries, qrels)
     print(f"{args.out}: {len(corpus)} documents, {len(queries)} queries", flush=True)
 

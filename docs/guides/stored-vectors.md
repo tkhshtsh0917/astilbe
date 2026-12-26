@@ -3,7 +3,7 @@
 Encoding is the slow part. Fusion, merging and compression are measured on vectors that are encoded once and stored, so that every measurement reads the same vectors: `astilbe encode` writes a store of one model on one set, `astilbe score` the score matrix of a store, and `astilbe evaluate --scores` its nDCG@10.
 
 ```bash
-astilbe encode --kind multi --model runs/model/final --set sets/faq --length 512 --out stores/faq
+astilbe encode --kind multi --model runs/model/final --set sets/faq --document-length 512 --out stores/faq
 astilbe score --store stores/faq --out scores/faq/multi.npy
 astilbe evaluate --scores scores/faq/multi.npy --sets sets/faq --out out/faq.json
 ```
@@ -23,11 +23,12 @@ Merging scores several sets against one corpus. When two sets have the same docu
 ## Stores
 
 - `--kind multi` stores every token vector with the offsets of its text and the token ids; `dense` one vector per text; `sparse` a SciPy CSR matrix, with `--query-dims` and `--document-dims` keeping the largest weights of each vector. A sparse model is loaded by [muscari](https://tkhshtsh0917.github.io/muscari/) (the `sparse` extra), which reads any `SparseEncoder` of Sentence Transformers.
-- Documents are cut at `--length` tokens; `--query-length` sets the query limit of a multi-vector model (default: the saved one).
+- Documents are cut at `--document-length` tokens; `--query-length` sets the query limit of a multi-vector model (default: the saved one).
 - `--token-budget` caps the tokens of one batch, so short and long documents of a merged set are both encoded at a sensible batch size.
-- `--documents-from STORE` reuses the document side of a store that holds the same documents under the same model and length.
+- `--documents-from STORE` reuses the document side of a store that holds the same documents under the same model, length and precision. The first documents are encoded again, so that a store made with other weights under the same path is refused.
 - `--precision float32` keeps the vectors as the model gives them; the default is float16.
 - A store records the model, the set and the settings it was made with, as the paths were given: pass relative paths.
+- `--kind` has to be the kind the model was saved as. An encoder that was never trained as a multi-vector model is refused: its projection would be random.
 
 [`astilbe pool`](compression.md#fewer-vectors) makes a store with fewer vectors from a store. It is read by every command here like any other.
 
@@ -38,6 +39,8 @@ A multi-vector store is scored by the mean over the query's tokens of each token
 ```bash
 astilbe score --store stores/faq --weights idf --out scores/faq/multi-idf.npy
 ```
+
+`multi-idf.json` beside it records whose scores they are. `evaluate`, `fuse` and `parts` compare it with the ids and texts of the set and stop when they differ. A matrix you made yourself, without a record, is read after a check of its shape.
 
 `--weights idf` weighs each query token by the IDF of its token id, counted over the documents searched or over those of `--idf-from`. Weighing the query tokens of late interaction, by IDF or by learned weights, is studied in [arXiv 2511.16106](https://arxiv.org/abs/2511.16106).
 

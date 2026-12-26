@@ -3,8 +3,8 @@
 A store is a directory for one model, one set and one document length. A multi-vector side is one
 array of all token vectors with the offsets of its texts and the token ids (none for documents whose
 vectors were merged by ``astilbe pool``); a dense side is one float16 array; a sparse side is a SciPy
-CSR matrix. The ids of the documents and queries, in the order of the arrays, and a digest of the
-document texts are in ids.json, the settings the store was made with in settings.json.
+CSR matrix. The ids of the documents and queries, in the order of the arrays, and digests of
+their texts are in ids.json, the settings the store was made with in settings.json.
 """
 
 from __future__ import annotations
@@ -79,10 +79,10 @@ def open_tokens(directory: Path, side: str) -> Tokens:
 
 
 def link_side(source: Path, out: Path, side: str) -> None:
-    """Reuses one side of ``source`` in the store ``out``, by links to its files."""
+    """Reuses one side of ``source`` in the store ``out``, by relative links to its files: move both together."""
     out.mkdir(parents=True, exist_ok=True)
     for path in source.glob(f"{side}.*"):
-        os.symlink(path.resolve(), out / path.name)
+        os.symlink(os.path.relpath(path.resolve(), out.resolve()), out / path.name)
 
 
 def load_settings(directory: Path) -> dict[str, Any]:
@@ -129,9 +129,14 @@ def digest(texts: list[str]) -> str:
     return sha.hexdigest()
 
 
-def save_ids(directory: Path, documents: list[str], queries: list[str], documents_digest: str) -> None:
-    """The ids in the order of the arrays, and the digest of the document texts."""
-    record = {"documents": documents, "queries": queries, "documents_digest": documents_digest}
+def save_ids(directory: Path, documents: dict[str, str], queries: dict[str, str]) -> None:
+    """The ids in the order of the arrays, and the digests of the texts they stand for."""
+    record = {
+        "documents": list(documents),
+        "queries": list(queries),
+        "documents_digest": digest(list(documents.values())),
+        "queries_digest": digest(list(queries.values())),
+    }
     (directory / "ids.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
 
 
@@ -139,3 +144,20 @@ def load_ids(directory: Path) -> tuple[list[str], list[str], str]:
     """Document ids, query ids and the digest of the document texts."""
     record = json.loads((directory / "ids.json").read_text(encoding="utf-8"))
     return record["documents"], record["queries"], record["documents_digest"]
+
+
+def queries_digest(directory: Path) -> str | None:
+    """The digest of the query texts; None for a store of 0.2, which has none."""
+    found: str | None = json.loads((directory / "ids.json").read_text(encoding="utf-8")).get("queries_digest")
+    return found
+
+
+def check_set(directory: Path, corpus: dict[str, str], queries: dict[str, str]) -> None:
+    """Stops unless a store holds this set.
+
+    Raises:
+        ValueError: when its ids or its texts are others.
+    """
+    same = load_ids(directory) == (list(corpus), list(queries), digest(list(corpus.values())))
+    if not same or queries_digest(directory) not in (None, digest(list(queries.values()))):
+        raise ValueError(f"{directory} holds the vectors of another set")

@@ -4,7 +4,7 @@
 
 A merged set (``astilbe sets merge``) keeps each part's documents and queries together and in order, so a part
 is a contiguous range of rows and columns. This writes the part as a set of its own (ids keep their
-``part/`` prefix) and slices every score matrix of the merged set to it. ``view`` gives the same range
+``part/`` prefix) and slices every score matrix of the merged set to it, with a record of the part's ids. ``view`` gives the same range
 of a store without copying it. Both outputs must not exist.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from astilbe.scoring import stores
+from astilbe.scoring import matrices, stores
 from astilbe.scoring.sets import read_set, rows, write_set
 
 
@@ -68,10 +68,14 @@ def main(argv: list[str] | None = None) -> None:
     part_queries = {key: queries[key] for key in query_ids[q0:q1]}
     write_set(args.out_set, corpus_rows, part_queries, {key: qrels[key] for key in part_queries})
 
+    sides = {
+        "queries": matrices.side(query_ids[q0:q1], stores.digest(list(part_queries.values()))),
+        "documents": matrices.side(doc_ids[d0:d1], stores.digest(list(corpus.values())[d0:d1])),
+    }
     args.out_scores.mkdir(parents=True)
     for path in sorted(args.scores.glob("*.npy")):
-        matrix = np.load(path, mmap_mode="r")
-        np.save(args.out_scores / path.name, np.ascontiguousarray(matrix[q0:q1, d0:d1]))
+        sliced = np.ascontiguousarray(matrices.load(path, corpus, queries)[q0:q1, d0:d1])
+        matrices.save(args.out_scores / path.name, sliced, sides | {"made": {"scores": str(path), "part": args.part}})
     print(f"{args.part}: documents {d0}-{d1}, queries {q0}-{q1}", flush=True)
 
 
