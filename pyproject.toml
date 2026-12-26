@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astilbe"
-version = "0.2.2"
+version = "1.0.0"
 description = "Train, evaluate and compress multi-vector (late-interaction, ColBERT-style) retrieval models with Sentence Transformers"
 readme = "README.md"
 license = "Apache-2.0"

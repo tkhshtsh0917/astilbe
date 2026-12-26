@@ -2,7 +2,7 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. While the major version was 0, the commands and options could change in any minor version. From 1.0.0 the version number says what an upgrade can break: [What stays stable from 1.0](https://tkhshtsh0917.github.io/astilbe/getting-started/upgrade/#what-stays-stable-from-10) defines the public interface.
 
-## Unreleased
+## 1.0.0 (2026-12-26)
 
 A toolkit for any encoder, language and data. Until now the package was the code of one model, with its prompts, columns, lengths and selection sets written into the commands. [Upgrading](https://tkhshtsh0917.github.io/astilbe/getting-started/upgrade/#from-02-to-10) lists every changed name; none is kept as an alias. The published model is unchanged, and so are the values measured on it.
 
