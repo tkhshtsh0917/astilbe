@@ -4,7 +4,7 @@
     astilbe <subcommand> --help
 
 Each subcommand's module is imported only when it runs, so a step that needs an optional extra
-(``eval``, ``fusion`` or ``phrases``) does not make the others need it.
+(``eval`` or ``sparse``) does not make the others need it.
 """
 
 from __future__ import annotations
@@ -14,27 +14,22 @@ import sys
 
 COMMANDS = {
     "train": ("astilbe.training.train", "main", "train a multi-vector or dense model"),
-    "selection-score": ("astilbe.evaluation.selection", "main", "S on the two selection sets"),
-    "choose-loss": ("astilbe.training.choose", "main_loss", "the loss chosen from the pilot runs"),
-    "choose-checkpoint": ("astilbe.training.choose", "main_checkpoint", "the checkpoint chosen by S"),
-    "jmteb": ("astilbe.evaluation.jmteb", "main", "JMTEB-lite with MTEB, task by task"),
-    "jmteb-summary": ("astilbe.evaluation.summary", "main", "the table and means of JMTEB-lite runs"),
-    "jmteb-long": ("astilbe.evaluation.summary_long", "main", "the mean of the five long sets"),
+    "evaluate": ("astilbe.evaluation.evaluate", "main", "nDCG@10 on retrieval sets of your own"),
+    "mteb": ("astilbe.evaluation.benchmark", "main", "MTEB tasks, one after the other"),
+    "mteb-summary": ("astilbe.evaluation.summary", "main", "the table and the means of MTEB runs"),
     "stanford-copy": ("astilbe.evaluation.stanford", "main", "a Stanford ColBERT checkpoint that loads as one"),
     "vectors": ("astilbe.evaluation.vectors", "main", "vectors per document and index size"),
     "sets": ("astilbe.scoring.sets", "main", "retrieval sets as files: export, merge, documents"),
     "parts": ("astilbe.scoring.parts", "main", "one part of a merged set"),
     "encode": ("astilbe.scoring.encode", "main", "encode a set and store the vectors"),
     "score": ("astilbe.scoring.score", "main", "score matrices from a store"),
-    "scoring-check": ("astilbe.scoring.check", "main", "stored scores against the MTEB values"),
     "fuse": ("astilbe.scoring.fuse", "main", "fusion weights: select on dev sets, apply on test sets"),
-    "fusion-summary": ("astilbe.scoring.fusion_summary", "main", "fusion on the test sets"),
-    "compress": ("astilbe.scoring.compress", "main", "compressed document vectors scored by MaxSim"),
-    "compression-summary": ("astilbe.scoring.compression_summary", "main", "compression on the test sets"),
+    "pool": ("astilbe.scoring.pool", "main", "a store with fewer vectors per document"),
+    "compress": ("astilbe.scoring.compress", "main", "smaller document vectors scored by MaxSim"),
 }
 
 
-EXTRAS = {"mteb": "eval", "muscari": "fusion", "fugashi": "phrases", "unidic_lite": "phrases"}
+EXTRAS = {"mteb": "eval", "muscari": "sparse"}
 
 
 def usage() -> str:

@@ -1,11 +1,13 @@
-"""Vectors per document of a multi-vector model on the JMTEB-lite corpora, and the index size they imply.
+"""Vectors per document of a multi-vector model, and the index size they imply.
 
-A document is what MTEB gives the model: its title and text joined, with the document prompt before it, cut at
-``--length`` tokens. The count is the number of tokens the tokenizer makes of it; ``--check N`` encodes the
-first N documents of each corpus with the model and records how many vectors it really keeps, so that the
-tokens the model drops (padding, special tokens) are known. Results go to RESULT.json, which must not exist.
+    astilbe vectors --model DIR --length 512 --sets SETS/dev [SETS/other ...] --out RESULT.json
+    astilbe vectors --model DIR --length 512 --tasks T [T ...] [--languages jpn] --out RESULT.json
 
-    astilbe vectors --model DIR --length 512 --tasks T [T ...] --check 64 --out RESULT.json
+A document is its title and text joined, with the document prompt before it, cut at ``--length`` tokens: of your own
+sets, or of the corpora of MTEB tasks, as MTEB gives them to the model. The count is the number of tokens the
+tokenizer makes of it; ``--check N`` encodes the first N documents of each corpus with the model and records how many
+vectors it really keeps, so that the tokens the model drops (padding, special tokens) are known. Results go to
+RESULT.json, which must not exist.
 """
 
 from __future__ import annotations
@@ -16,22 +18,25 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-import mteb
-import torch
 from sentence_transformers import MultiVectorEncoder
 
+from astilbe.device import device_name
+from astilbe.scoring.sets import read_set
 
-def corpora(name: str) -> list[tuple[str, list[str]]]:
-    """``(split, documents)`` for each evaluated split of a task, restricted to Japanese as JMTEB-lite."""
-    task = mteb.get_tasks(tasks=[name], languages=["jpn"])[0]
+
+def corpora(name: str, languages: list[str] | None) -> dict[str, list[str]]:
+    """``{task/subset/split: documents}`` for each evaluated split of an MTEB task."""
+    import mteb  # the ``eval`` extra; not needed for sets of one's own
+
+    task = mteb.get_tasks(tasks=[name], languages=languages)[0]
     task.load_data()
     dataset: Any = task.dataset  # filled by load_data
-    found = []
+    found = {}
     for subset, splits in dataset.items():
         for split in task.eval_splits:
             corpus = splits[split]["corpus"]
             texts = [(str(row.get("title") or "") + " " + str(row["text"])).strip() for row in corpus]
-            found.append((f"{subset}/{split}", texts))
+            found[f"{name}/{subset}/{split}"] = texts
 
     return found
 
@@ -53,39 +58,48 @@ def summary(values: list[int]) -> dict[str, float]:
     }  # fmt: skip
 
 
-def main(argv: list[str] | None = None) -> None:
-    """``astilbe vectors``: writes the token counts per document of each corpus and the vectors kept on a sample."""
-    parser = argparse.ArgumentParser(
+def parser() -> argparse.ArgumentParser:
+    """The options of ``astilbe vectors``."""
+    found = argparse.ArgumentParser(
         prog="astilbe vectors",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--length", type=int, required=True)
-    parser.add_argument("--tasks", nargs="+", required=True)
-    parser.add_argument("--check", type=int, default=64)
-    parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args(argv)
+    found.add_argument("--model", required=True)
+    found.add_argument("--length", type=int, required=True)
+    source = found.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sets", type=Path, nargs="+", help="directories of sets")
+    source.add_argument("--tasks", nargs="+", help="names of MTEB tasks")
+    found.add_argument("--languages", nargs="+", help="restrict tasks with several languages, for example jpn")
+    found.add_argument("--check", type=int, default=64)
+    found.add_argument("--out", type=Path, required=True)
+    return found
+
+
+def main(argv: list[str] | None = None) -> None:
+    """``astilbe vectors``: writes the token counts per document of each corpus and the vectors kept on a sample."""
+    args = parser().parse_args(argv)
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    model = MultiVectorEncoder(args.model, device="cuda" if torch.cuda.is_available() else "cpu")
+    model = MultiVectorEncoder(args.model, device=device_name())
     backbone: Any = model[0]
     backbone.document_length = args.length
-    dimension = model.get_embedding_dimension() if hasattr(model, "get_embedding_dimension") else None
-    result: dict[str, Any] = {"model": args.model, "length": args.length, "dimension": dimension, "tasks": {}}
+    result: dict[str, Any] = {
+        "model": args.model, "length": args.length, "dimension": model.get_embedding_dimension(), "corpora": {},
+    }  # fmt: skip
 
-    for name in args.tasks:
-        for split, texts in corpora(name):
-            tokens = counts(model, texts, args.length)
-            sample = model.encode_document(texts[: args.check], batch_size=8)
-            kept = [len(vectors) for vectors in sample]
-            result["tasks"][f"{name}/{split}"] = {
-                **summary(tokens),
-                "check": {"docs": len(kept), "tokens": sum(tokens[: len(kept)]), "vectors": sum(kept)},
-            }
-            print(name, split, result["tasks"][f"{name}/{split}"], flush=True)
+    found = {str(path): list(read_set(path)[0].values()) for path in args.sets or []}
+    for name in args.tasks or []:
+        found |= corpora(name, args.languages)
+    for name, texts in found.items():
+        tokens = counts(model, texts, args.length)
+        kept = [len(vectors) for vectors in model.encode_document(texts[: args.check], batch_size=8)]
+        checked = {"docs": len(kept), "tokens": sum(tokens[: len(kept)]), "vectors": sum(kept)}
+        result["corpora"][name] = {**summary(tokens), "check": checked}
+        print(name, result["corpora"][name], flush=True)
 
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
 

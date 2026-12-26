@@ -11,7 +11,6 @@ one part of a merged set (``astilbe.scoring.parts``) against that part's own doc
 from __future__ import annotations
 
 import argparse
-import json
 import time
 from pathlib import Path
 
@@ -21,7 +20,14 @@ from astilbe.scoring import maxsim, parts, stores
 
 
 def idf(documents: stores.Tokens) -> dict[int, float]:
-    """``log((N - n + 0.5) / (n + 0.5) + 1)`` of each token id, ``n`` the documents holding it."""
+    """``log((N - n + 0.5) / (n + 0.5) + 1)`` of each token id, ``n`` the documents holding it.
+
+    Raises:
+        ValueError: when the documents have no token ids, their vectors having been merged.
+    """
+    if documents.token_ids is None:
+        raise ValueError("merged documents have no token ids: count the IDF over the store they were merged from")
+
     counts: dict[int, int] = {}
     for index in range(len(documents)):
         for token in np.unique(documents.token_ids[documents.offsets[index] : documents.offsets[index + 1]]):
@@ -33,6 +39,7 @@ def idf(documents: stores.Tokens) -> dict[int, float]:
 
 def query_weights(queries: stores.Tokens, table: dict[int, float]) -> list[np.ndarray]:
     """The IDF of each query token; a token never seen in the documents gets the largest IDF."""
+    assert queries.token_ids is not None  # queries are never merged
     unseen = max(table.values())
     return [
         np.array(
@@ -68,7 +75,7 @@ def multi_scores(store: Path, weights: str, idf_from: Path | None, part: str | N
 
 def scores_of(store: Path, weights: str, idf_from: Path | None, part: str | None = None) -> np.ndarray:
     """The ``(queries, documents)`` float32 scores of one store (or of one part of it)."""
-    kind = json.loads((store / "settings.json").read_text(encoding="utf-8"))["model"]["kind"]
+    kind = stores.load_settings(store)["model"]["kind"]
     if kind == "multi":
         return multi_scores(store, weights, idf_from, part)
 
@@ -91,6 +98,7 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe score",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--weights", choices=["uniform", "idf"], default="uniform")

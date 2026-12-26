@@ -1,4 +1,4 @@
-"""Training recipes and measurements for Japanese multi-vector retrieval models."""
+"""Train, evaluate and compress multi-vector retrieval models with Sentence Transformers."""
 
 from __future__ import annotations
 

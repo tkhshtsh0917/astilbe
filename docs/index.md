@@ -8,21 +8,34 @@ hide:
 
 # astilbe
 
-Training and measurement code for Japanese multi-vector (late-interaction) retrieval models, built on the
-`MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
+Train, evaluate and compress multi-vector (late-interaction) retrieval models with the `MultiVectorEncoder` of [Sentence Transformers](https://sbert.net/).
 
-[Use the model](getting-started/use-the-model.md){ .md-button .md-button--primary }
-[Install](getting-started/install.md){ .md-button }
-[The steps behind the figures](reproduce.md){ .md-button }
+[Get started](getting-started/quickstart.md){ .md-button .md-button--primary }
+[Train a model](guides/train.md){ .md-button }
+[Search a large corpus](guides/first-stage.md){ .md-button }
 [Command line](reference/cli.md){ .md-button }
 
 </div>
 
-A multi-vector model keeps one vector per token of a text and scores a query against a document by matching each query token with its best document token (MaxSim). astilbe holds the code that trained and measured [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m): the loss and the training loop, the rules that chose the loss and the checkpoint, the JMTEB-lite runs, and the scoring of fusion with a sparse model and of compressed document vectors. Every step is a subcommand of one command, `astilbe`.
-
-To search with the published model, only Sentence Transformers is needed: start with [Use the model](getting-started/use-the-model.md). To train a model of your own or to check a figure of the model card, install the package and follow the guides.
+A multi-vector model keeps one vector per token of a text and scores a query against a document by matching each query token with its best document token (MaxSim). It finds what a single vector blurs, and it pays with a larger index and a slower search. astilbe is for making such a model and for deciding, with numbers of your own, what it should cost. Every step is a subcommand of one command, `astilbe`; none is tied to an encoder or a language.
 
 <div class="grid cards" markdown>
+
+-   :material-school:{ .lg .middle } **Train a model**
+
+    ---
+
+    From any encoder, on the scores of a cross-encoder, on the other documents of the batch, or on both from one forward pass; a dense model on the same rows, for comparison.
+
+    [:octicons-arrow-right-24: Train a model](guides/train.md)
+
+-   :material-chart-box:{ .lg .middle } **Evaluate a model**
+
+    ---
+
+    nDCG@10 on sets of your own, MTEB tasks one after the other, and how many vectors a document takes.
+
+    [:octicons-arrow-right-24: Evaluate a model](guides/evaluate.md)
 
 -   :material-magnify:{ .lg .middle } **Search a large corpus**
 
@@ -32,52 +45,30 @@ To search with the published model, only Sentence Transformers is needed: start 
 
     [:octicons-arrow-right-24: Search a large corpus](guides/first-stage.md)
 
--   :material-school:{ .lg .middle } **Train a model**
-
-    ---
-
-    The KL divergence to a cross-encoder teacher, with an optional in-batch contrastive term from the same forward pass; a dense model on the same rows; the rules that chose the loss and the checkpoint.
-
-    [:octicons-arrow-right-24: Train a model](guides/train.md)
-
--   :material-chart-box:{ .lg .middle } **Evaluate a model**
-
-    ---
-
-    JMTEB-lite with MTEB, task by task, at 512 and 8,192 tokens, for this model and for others; vectors per document and the size of an index.
-
-    [:octicons-arrow-right-24: Evaluate a model](guides/evaluate.md)
-
--   :material-call-merge:{ .lg .middle } **Fuse with a sparse model**
-
-    ---
-
-    Add a sparse model's scaled score to the multi-vector score, with the weight chosen on development sets and measured once on test sets.
-
-    [:octicons-arrow-right-24: Fuse with a sparse model](guides/fusion.md)
-
 -   :material-archive-arrow-down:{ .lg .middle } **Smaller indexes**
 
     ---
 
-    int8 vectors, Ward pooling of tokens, PCA and sign bits, applied to stored document vectors without training.
+    Fewer vectors per document by merging, without merging the prompt; fewer bytes per vector with int8, sign bits and PCA; a PLAID index next to exact scoring.
 
     [:octicons-arrow-right-24: Smaller indexes](guides/compression.md)
 
--   :material-clipboard-check:{ .lg .middle } **The steps behind the figures**
+-   :material-call-merge:{ .lg .middle } **Fuse with other models**
 
     ---
 
-    The commands behind each figure of the model card, in order, with the values they gave and what was and was not checked.
+    A dense or a sparse model's score added to the multi-vector score, with weights chosen on development sets, next to fusion without weights.
 
-    [:octicons-arrow-right-24: Reproduce](reproduce.md)
+    [:octicons-arrow-right-24: Fuse with other models](guides/fusion.md)
 
--   :material-book-open-variant:{ .lg .middle } **Where the recipe comes from**
+-   :material-clipboard-check:{ .lg .middle } **A case study**
 
     ---
 
-    The papers and model cards each part follows, separated from this project's own choices.
+    astilbe-ja-310m, a Japanese model made with this toolkit: the choice of the loss, the rules fixed beforehand, and every value measured on it.
 
-    [:octicons-arrow-right-24: The recipe](design/recipe.md)
+    [:octicons-arrow-right-24: astilbe-ja-310m](reproduce.md)
 
 </div>
+
+From 1.0 the version number says what an upgrade can break: [What stays stable from 1.0](getting-started/upgrade.md#what-stays-stable-from-10). [Where each part comes from](design/sources.md) separates what follows a paper from this project's own choices.

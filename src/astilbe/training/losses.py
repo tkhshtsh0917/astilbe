@@ -13,7 +13,7 @@ mahiyama/Sazanami-ColBERT-310m. The two terms give the same values as Sentence T
 forward pass.
 
 Columns: 0 is the query, 1 the positive, 2.. the negatives; ``labels`` holds the teacher's scores of
-columns 1.. in the same order, shape (batch, documents per row).
+columns 1.. in the same order, shape (batch, documents per row), and is not read without the distillation term.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from torch import Tensor, nn
 
 def contrastive_and_distill(
     scores: Tensor,
-    labels: Tensor,
+    labels: Tensor | None,
     student_temperature: float,
     teacher_temperature: float,
     distill_weight: float,
@@ -37,17 +37,18 @@ def contrastive_and_distill(
     """The two terms from scores of shape (batch, batch * documents per row), rows laid out in order.
 
     Raises:
-        ValueError: when the teacher's scores do not have the shape (batch, documents per row).
+        ValueError: when the teacher's scores are needed and do not have the shape (batch, documents per row).
     """
     batch_size = scores.size(0)
     n_ways = scores.size(1) // batch_size
-    if labels.shape != (batch_size, n_ways):
-        raise ValueError(f"expected teacher scores of shape {(batch_size, n_ways)}, got {tuple(labels.shape)}")
-
     rows = torch.arange(batch_size, device=scores.device)
     losses = {"contrastive": contrastive_weight * F.cross_entropy(scores, rows * n_ways)}
     if distill_weight == 0:
         return losses
+
+    if labels is None or labels.shape != (batch_size, n_ways):
+        given = None if labels is None else tuple(labels.shape)
+        raise ValueError(f"expected teacher scores of shape {(batch_size, n_ways)}, got {given}")
 
     own = scores.view(batch_size, batch_size, n_ways)[rows, rows]
     student = F.log_softmax(own.float() / student_temperature, dim=-1)
@@ -80,7 +81,7 @@ class MultiVectorContrastiveDistill(nn.Module):
         self.distill_weight = distill_weight
         self.contrastive_weight = contrastive_weight
 
-    def forward(self, sentence_features: list[dict[str, Tensor]], labels: Tensor) -> dict[str, Tensor]:
+    def forward(self, sentence_features: list[dict[str, Tensor]], labels: Tensor | None = None) -> dict[str, Tensor]:
         """The loss terms of one batch."""
         # The model writes into the feature dicts (the attention mask becomes the scoring mask).
         features = [dict(column) for column in sentence_features]
@@ -125,7 +126,7 @@ class DenseContrastiveDistill(nn.Module):
         self.distill_weight = distill_weight
         self.contrastive_weight = contrastive_weight
 
-    def forward(self, sentence_features: list[dict[str, Tensor]], labels: Tensor) -> dict[str, Tensor]:
+    def forward(self, sentence_features: list[dict[str, Tensor]], labels: Tensor | None = None) -> dict[str, Tensor]:
         """The loss terms of one batch."""
         embeddings = [self.model(dict(column))["sentence_embedding"] for column in sentence_features]
         queries = F.normalize(embeddings[0], dim=-1)

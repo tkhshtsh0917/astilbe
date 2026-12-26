@@ -1,49 +1,99 @@
-"""Training rows read from the training file of the muscari-ja data steps (``mixed-filtered.parquet``).
+"""Training rows: a query, a relevant document, negatives and, for distillation, a teacher's score of each document.
 
-The parquet has one row per query: ``anc`` (the query), ``pos``, ``neg`` (a list of four negatives),
-``pos_score`` and ``neg_scores`` (the teacher's raw logits). The rows come back as the columns
-Sentence Transformers reads in order: ``query``, ``positive``, ``negative_1`` .. ``negative_4`` and
-``label``, the five teacher scores in the order of the document columns.
+The files may name their columns as they like (``Columns``). The rows come back as the columns Sentence Transformers
+reads in order: ``query``, ``positive``, ``negative_1`` .. ``negative_N`` and, with scores, ``label``, the teacher's
+scores in the order of the document columns.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-import pyarrow.parquet as pq
 from datasets import Dataset
 
-NEGATIVES = 4
-DOCUMENT_COLUMNS = ["positive", *(f"negative_{i}" for i in range(1, NEGATIVES + 1))]
+from astilbe.data import read_columns
 
 
-def training_rows(path: Path, rows: int | None, seed: int) -> Dataset:
-    """The rows shuffled with ``seed``, the first ``rows`` of them (all when ``rows`` is None).
+@dataclass(frozen=True)
+class Columns:
+    """Names of the columns in the training files.
+
+    Attributes:
+        query, positive: a text per row.
+        negatives: one or more columns, each with a text or a list of texts per row.
+        positive_score: the teacher's score of the positive; ``None`` without distillation.
+        negative_scores: one or more columns, each with a score or a list of scores per row, in the order of
+            ``negatives``; empty without distillation.
+    """
+
+    query: str = "query"
+    positive: str = "positive"
+    negatives: Sequence[str] = ("negatives",)
+    positive_score: str | None = None
+    negative_scores: Sequence[str] = ()
+
+    def names(self) -> list[str]:
+        """Every column to read."""
+        scores = [] if self.positive_score is None else [self.positive_score, *self.negative_scores]
+        return [self.query, self.positive, *self.negatives, *scores]
+
+
+def _joined(table: dict[str, list[Any]], names: Sequence[str]) -> list[list[Any]]:
+    """The cells of several columns as one list per row; a cell that holds a list adds its items."""
+    return [
+        [item for cell in cells for item in (cell if isinstance(cell, list) else [cell])]
+        for cells in zip(*(table[name] for name in names), strict=True)
+    ]
+
+
+def _cut(found: list[list[Any]], count: int, what: str) -> list[list[Any]]:
+    """The first ``count`` items of every row.
 
     Raises:
-        ValueError: when a row does not have four negatives and four negative scores, or when
-            more rows are asked for than the file has.
+        ValueError: when a row has fewer.
     """
-    table = pq.read_table(path, columns=["anc", "pos", "neg", "pos_score", "neg_scores"]).to_pydict()
-    n_rows = len(table["anc"])
+    for number, items in enumerate(found):
+        if len(items) < count:
+            raise ValueError(f"row {number} has {len(items)} {what}, {count} asked for")
+
+    return [items[:count] for items in found]
+
+
+def training_rows(
+    files: list[Path], columns: Columns, negatives: int | None = None, rows: int | None = None, seed: int = 42
+) -> Dataset:
+    """The rows shuffled with ``seed``, the first ``rows`` of them (all when ``rows`` is None).
+
+    Args:
+        files: .parquet, .jsonl or .csv files, read one after the other.
+        columns: the names of their columns.
+        negatives: negatives used per row, the first ones; the number of the first row when None.
+        rows: rows kept after shuffling.
+        seed: the order of the rows.
+
+    Raises:
+        ValueError: when a row has fewer negatives or scores than used, or when more rows are asked for than there are.
+    """
+    table = read_columns(files, columns.names())
+    n_rows = len(table[columns.query])
+    if n_rows == 0:
+        raise ValueError("the training files have no rows")
     if rows is not None and rows > n_rows:
-        raise ValueError(f"{rows} rows asked for, the file has {n_rows}")
+        raise ValueError(f"{rows} rows asked for, the files have {n_rows}")
 
-    columns: dict[str, list] = {"query": table["anc"], "positive": table["pos"]}
-    for i in range(NEGATIVES):
-        columns[f"negative_{i + 1}"] = [negatives[i] for negatives in table["neg"]]
+    texts = _joined(table, columns.negatives) if columns.negatives else [[] for _ in range(n_rows)]
+    count = len(texts[0]) if negatives is None else negatives
+    texts = _cut(texts, count, "negatives")
+    found: dict[str, list[Any]] = {"query": table[columns.query], "positive": table[columns.positive]}
+    found |= {f"negative_{i + 1}": [row[i] for row in texts] for i in range(count)}
 
-    labels = []
-    for negatives, positive_score, negative_scores in zip(
-        table["neg"],
-        table["pos_score"],
-        table["neg_scores"],
-        strict=True,
-    ):
-        if len(negatives) != NEGATIVES or len(negative_scores) != NEGATIVES:
-            raise ValueError(f"a row has {len(negatives)} negatives and {len(negative_scores)} scores")
-        labels.append([float(positive_score), *map(float, negative_scores)])
-    columns["label"] = labels
+    if columns.positive_score is not None:
+        scores = _cut(_joined(table, columns.negative_scores), count, "scores of negatives")
+        first = table[columns.positive_score]
+        found["label"] = [[float(score), *map(float, rest)] for score, rest in zip(first, scores, strict=True)]
 
-    dataset = Dataset.from_dict(columns).shuffle(seed=seed)
+    dataset = Dataset.from_dict(found).shuffle(seed=seed)
     return dataset if rows is None else dataset.select(range(rows))

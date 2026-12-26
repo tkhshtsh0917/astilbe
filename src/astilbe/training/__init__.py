@@ -1,1 +1,1 @@
-"""Training: the loss, the training rows, the training loop and the choices of the loss and the checkpoint."""
+"""Training: the losses, the training rows and the training loop."""

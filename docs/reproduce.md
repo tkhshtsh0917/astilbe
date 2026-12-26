@@ -1,61 +1,28 @@
-# The steps behind the figures of astilbe-ja-310m
+# Case study: astilbe-ja-310m
 
-This page gives the commands behind each figure of the [model card](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m), in order, with the values they gave.
+How one model was made with this toolkit, and what was measured on it: [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m), a Japanese model of 310 million parameters. The values are those of its model card, with the rules that were fixed before each step. astilbe itself is tied neither to this model nor to Japanese.
 
-## What was and was not checked
-
-- **The code**: this package is the scripts that produced the figures, rewritten as one command, `astilbe`.
-- **Run with this package**: fusion and compression of the published model (section 5) were measured with the package itself, from the export of the test sets on.
-- **Checked against the scripts**: training, selection, the two choices, the summaries and the scoring of stored vectors. On small CPU inputs, these gave the same outputs as the scripts that were run, under transformers 5.24.0. For training without the contrastive term, the weights and the logs were identical.
-- **Merging with the prompt kept apart** (section 5): `examples/pooling` is a shorter form of the script that was run. On two development sets, both gave the same values to four decimals in every arm. The test values have not been measured again with the shorter form.
-- **The PLAID index** (section 6): the scripts of `examples/plaid` are those that were run, without a check of the exact scores against section 5. That check passed on every set.
-- **Behind a first stage** (section 7): the scripts of `examples/two_stage` are shorter forms of those that were run.
-    - `first_stages.py` and `summarize.py` gave the same values for every query and the same losses: the first on a part of a development set (300 queries, 6,002 documents), the second on the results of the 11 test sets.
-    - `in_qdrant.py` was run against a Qdrant server on that part and gave the same values as the longer script.
-    - `in_opensearch.py` and `in_elasticsearch.py` were run against OpenSearch 3.10.1 and Elasticsearch 9.6.0 on the whole of JaGovFaqs. Every value was within 0.0003 of the one computed without an engine. `bm25.py` gave the same 1,000 documents in the same order as the longer script, for every query of that set.
-- **Compared as code only**: `jmteb` and `vectors` need MTEB, downloads and a GPU, so they were compared with the scripts as code but not run.
-- **`--cut-only`**: it applies the length rule of the first JMTEB runner, which measured JaColBERTv2.5.
-- **No GPU rerun**: training and JMTEB-lite have not been run again on a GPU with this package. GPU kernels are not bit-exact from run to run, and a rebuilt training file differs slightly from the one used (section 1). Expect small differences: over three training seeds, the means of the evaluation moved by 0.008 at 512 tokens and 0.009 at 8,192 tokens.
-
-## 0. Environment
+**The commands.** The figures were made with astilbe 0.2.2 and earlier, whose commands had the settings of this model in their code. [The page of 0.2.2](https://github.com/tkhshtsh0917/astilbe/blob/v0.2.2/docs/reproduce.md) gives every command in order, with the versions of the libraries. In today's commands, training and evaluation are:
 
 ```bash
-git clone --branch v0.2.2 https://github.com/tkhshtsh0917/astilbe && cd astilbe
-uv venv --python 3.12 && source .venv/bin/activate
-uv pip install torch==2.15.0 "sentence-transformers[train]==6.3.0" transformers==5.27.1 ".[eval,fusion,phrases]"
-export TOKENIZERS_PARALLELISM=false
-export USE_HUB_KERNELS=0
+astilbe train --model cl-nagoya/ruri-v3-pt-310m --data-files mixed-filtered.parquet \
+  --query-column anc --positive-column pos --negative-columns neg \
+  --positive-score-column pos_score --negative-score-columns neg_scores \
+  --query-prompt "検索クエリ: " --document-prompt "検索文書: " \
+  --saved-query-length 256 --saved-document-length 512 \
+  --teacher-temperature 4 --contrastive-weight 0 --stop-at 2348 --out-dir runs/seed-42
 
-DATA=work/train/mixed-filtered.parquet   # section 1
-SETS=work/sets                           # section 1: dev-ft7 and dev-jagov
-RUNS=runs
-OUT=out
+astilbe mteb --model runs/seed-42/final --benchmark jmteb-lite --results out/512
 ```
 
-Every command below runs in this folder, unless it says otherwise.
-
-Notes on this setup:
-
-- **`USE_HUB_KERNELS=0`**: this turns off transformers' kernels from the Hub. It was set for training, for the JMTEB runs of this model at all three seeds and for encoding the stored vectors. It was not set for the JMTEB runs of the other models. Whether it changes any value has not been checked.
-- **Hardware**: every GPU step ran on one RTX 4090. Training took about 2.5 seconds per step at 32 rows.
-- **Paths and outputs**:
-    - Pass relative paths: outputs record the paths they are given.
-    - A command makes the folder of its output when needed, and stops if the output itself exists.
-    - The exception is `astilbe jmteb`, which appends to `runs.jsonl` in its `--results` folder and skips the tasks already there for the same model and length.
+- **Checked**: on a small random model on a CPU, this training command gave the same losses and the same weights, bit for bit, as the command of 0.2.2, and so did the scoring of stored vectors.
+- **Not run again**: training and evaluation on a GPU. GPU kernels are not bit-exact from run to run, and a rebuilt training file differs slightly from the one used (section 1). Expect small differences: over three training seeds, the means of the evaluation moved by 0.008 at 512 tokens and 0.009 at 8,192 tokens.
 
 ## 1. Data
 
-The training file and the selection sets come from the data steps of [muscari v1.0.0](https://github.com/tkhshtsh0917/muscari/tree/v1.0.0/examples/muscari_ja_data). Its README gives the steps with `ROOT` (downloads) and `WORK` (outputs; `work` above), the pinned revisions of every model and dataset, and the time each step takes.
+The training file and the two selection sets, dev-ft7 and dev-jagov, come from the data steps of [muscari v1.0.0](https://github.com/tkhshtsh0917/muscari/tree/v1.0.0/examples/muscari_ja_data), whose README gives the steps and the pinned revisions of every model and dataset.
 
-```bash
-git clone --branch v1.0.0 https://github.com/tkhshtsh0917/muscari
-python muscari/examples/muscari_ja_data fetch "$ROOT"
-python muscari/examples/muscari_ja_data sets "$ROOT/datasets" "$WORK/sets"
-python muscari/examples/muscari_ja_data pairs "$ROOT/datasets" "$WORK/sets" "$WORK/data"
-# then mine, score and assemble, as in that README (its paths start in the muscari folder)
-```
-
-**The training file** (`$DATA`) is `$WORK/train/mixed-filtered.parquet`.
+**The training file** has one query, one relevant passage, four negatives and the scores of a cross-encoder per row.
 - It has 300,460 rows of Wikipedia QA, web FAQ and web pages, in the proportion 4 : 3 : 3.
 - Negatives the teacher rates as answers were removed, and rows left with fewer than four negatives were dropped.
 - The file used has the SHA-256 `a2b3f20cb41e735cc2ce010d02ae550e4093a25d088453c9ac4743fa412d6043`.
@@ -63,7 +30,7 @@ python muscari/examples/muscari_ja_data pairs "$ROOT/datasets" "$WORK/sets" "$WO
 
 **The base model**:
 - Training read `cl-nagoya/ruri-v3-pt-310m` from the Hub on 2026-12-18; the revision was not recorded.
-- muscari's `fetch` pins it at `6bf014352f3f3ffbd1dac42541d770c969bfaf54` and stores it under `$ROOT/models/cl-nagoya/ruri-v3-pt-310m`, which can be passed as `--model`.
+- muscari's data steps pin it at `6bf014352f3f3ffbd1dac42541d770c969bfaf54`.
 
 ## 2. Choosing the loss
 
@@ -76,22 +43,7 @@ The pilot compared three loss settings over three seeds, nine runs in all.
 - **Steps**: 16 rows per step, 2,000 steps.
 - **Lengths**: passages cut at 256 tokens.
 
-A run whose training exits with an error, or whose log has a NaN loss, is marked with a `.failed` file in place of its result.
-
-```bash
-for seed in 42 43 44; do
-  for arm in contrastive kl4 kl2; do
-    case $arm in contrastive) loss=();; kl4) loss=(--teacher-temperature 4);; kl2) loss=(--teacher-temperature 2);; esac
-    if astilbe train --kind multi --data $DATA --rows 32000 --batch-size 16 --doc-length 256 --seed $seed "${loss[@]}" \
-         --out $RUNS/pilot-$arm-$seed && ! grep -q '"loss": NaN' $RUNS/pilot-$arm-$seed/log_history.json; then
-      astilbe selection-score --kind multi --model $RUNS/pilot-$arm-$seed/final --sets $SETS --out $OUT/pilot/$arm-$seed.json
-    else
-      mkdir -p $OUT/pilot && echo failed > $OUT/pilot/$arm-$seed.failed
-    fi
-  done
-done
-astilbe choose-loss $OUT/pilot $OUT/loss.json
-```
+S is the mean nDCG@10 on the two selection sets.
 
 | Mean over the seeds | S | dev-ft7 | dev-jagov |
 | --- | ---: | ---: | ---: |
@@ -99,23 +51,11 @@ astilbe choose-loss $OUT/pilot $OUT/loss.json
 | + KL, teacher temperature 4 | **0.7916** | 0.8146 | 0.7686 |
 | + KL, teacher temperature 2 | 0.7791 | 0.8000 | 0.7582 |
 
-The rule (`astilbe choose-loss --help`) took the KL term at temperature 4, which was above contrastive-only by 0.0169.
+**The rule**, fixed before the runs: a setting is taken over contrastive-only if its mean S is at least 0.005 higher, neither set falls by 0.01, and no run fails or breaks. It took the KL term at temperature 4, 0.0169 above contrastive-only.
 
 ### The checkpoint
 
-One pass over the file at 32 rows per step is 9,389 steps. The checkpoint was chosen with both terms in the loss. The dense model of the same rows (mean pooling, cosine scores scaled by 20, both terms) is trained the same way.
-
-```bash
-for kind in multi dense; do
-  astilbe train --kind $kind --data $DATA --batch-size 32 --doc-length 512 --seed 42 --teacher-temperature 4 \
-    --save-steps 2348,4695,7043 --out $RUNS/main-$kind
-  for step in step-2348 step-4695 step-7043 final; do
-    astilbe selection-score --kind $kind --model $RUNS/main-$kind/$step --sets $SETS --out $OUT/main-$kind-$step.json
-  done
-  astilbe choose-checkpoint $OUT/chosen-$kind.json 2348=$OUT/main-$kind-step-2348.json \
-    4695=$OUT/main-$kind-step-4695.json 7043=$OUT/main-$kind-step-7043.json final=$OUT/main-$kind-final.json
-done
-```
+One pass over the file at 32 rows per step is 9,389 steps. The checkpoint was chosen with both terms in the loss: the one with the highest S, or a later one within 0.003 of it. The dense model of the same rows (mean pooling, cosine scores scaled by 20, both terms) was trained the same way.
 
 | nDCG@10 | before training | step 2,348 | 4,695 | 7,043 | final |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -124,7 +64,7 @@ done
 | multi-vector: dev-jagov | 0.7851 | 0.7326 | 0.6891 | 0.6684 | 0.6644 |
 | dense: S | | **0.7520** | 0.7330 | 0.7358 | 0.7422 |
 
-Both rules chose step 2,348. For the multi-vector model this is a trade-off: longer training raised dev-ft7 and lowered dev-jagov, and S weighs the two equally.
+The rule chose step 2,348 for both models. For the multi-vector model this is a trade-off: longer training raised dev-ft7 and lowered dev-jagov, and S weighs the two equally.
 
 ### The weight of the contrastive term
 
@@ -139,47 +79,22 @@ With the temperature and the step kept, the contrastive term was then taken out 
     - The rule fixed for the five runs took the largest gain in S among the changes that lowered neither the long documents nor the queries with several conditions beyond a set margin. It selected leaving out the JFWIR rows (S 0.8041 against 0.7913 for this change, and 0.7725 before).
     - This change, which had gained the most on the long documents and on the queries with several conditions, was carried on after those results were seen. It was then trained at seeds 43 and 44, under conditions fixed before those runs, and met them. Leaving out the JFWIR rows alone was not taken further.
     - Two combinations, this change with either source left out as well, were tried at seed 42. Leaving out the JFWIR rows raised S by a further 0.006. Neither raised the mean that the rule for this step looked at, that of dev-jagov and the validation questions below.
-- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, the full dev split of MultiLongDoc at 8,192 tokens (seed 42 only), a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. dev-jagov, the full dev split and the validation questions are searched in the documents of the test sets. The test values of version 0.1.0 were known when these changes were planned. Except for the full dev split (section 5), the package has no commands for these sets, nor for the changes that were not kept.
+- **What it was judged on**: the two selection sets, a small set of long documents made from the training and dev splits of MultiLongDoc, the full dev split of MultiLongDoc at 8,192 tokens (seed 42 only), a synthetic set of queries with several conditions, and the validation questions of eight JMTEB-lite sets. dev-jagov, the full dev split and the validation questions are searched in the documents of the test sets. The test values of version 0.1.0 were known when these changes were planned.
 - **Not tried**: weights between 0 and 1, and other checkpoints without the contrastive term. Step 2,348 is taken over from the runs above.
 
 ## 3. The published model
 
-```bash
-for seed in 42 43 44; do
-  astilbe train --kind multi --data $DATA --batch-size 32 --doc-length 512 --seed $seed --teacher-temperature 4 \
-    --contrastive-weight 0 --stop-at 2348 --out $RUNS/seed-$seed
-done
-```
-
-The runs stop at step 2,348 of the full pass's learning-rate schedule. The published model is `$RUNS/seed-42/final`; the other two seeds show the spread.
+Three runs, at seeds 42, 43 and 44, stop at step 2,348 of the full pass's learning-rate schedule. The published model is that of seed 42; the other two show the spread. Training took about 2.5 seconds per step on one RTX 4090.
 
 ## 4. JMTEB-lite
 
-```bash
-RETRIEVAL="JaqketRetrievalLite MrTyDiJaRetrievalLite JaGovFaqsRetrieval NLPJournalTitleAbsRetrieval.V2 \
-  NLPJournalTitleIntroRetrieval.V2 NLPJournalAbsIntroRetrieval.V2 NLPJournalAbsArticleRetrieval.V2 \
-  JaCWIRRetrievalLite MIRACLJaRetrievalLite MintakaRetrieval MultiLongDocRetrieval"
-LONG="JaqketRetrievalLite NLPJournalTitleIntroRetrieval.V2 NLPJournalAbsIntroRetrieval.V2 \
-  NLPJournalAbsArticleRetrieval.V2 MultiLongDocRetrieval"
-
-astilbe jmteb --name $RUNS/seed-42/final --kind multi --length 512 --batch-size 32 --results $OUT/jmteb512
-astilbe jmteb --name $RUNS/main-dense/step-2348 --kind dense --length 512 --batch-size 32 --results $OUT/jmteb512
-astilbe jmteb --name $RUNS/seed-42/final --kind multi --length 8192 --batch-size 2 --results $OUT/jmteb8192 \
-  --tasks $LONG --corpus-chunk-size 5000
-astilbe jmteb --name $RUNS/main-dense/step-2348 --kind dense --length 8192 --batch-size 2 --results $OUT/jmteb8192 \
-  --tasks $LONG
-
-astilbe jmteb-summary $OUT/jmteb512/runs.jsonl
-astilbe jmteb-long $OUT/jmteb8192/runs.jsonl
-```
-
-Without `--tasks`, a run covers the 16 tasks of JMTEB-lite (v1): 11 retrieval and 5 reranking. The other seeds' models (`$RUNS/seed-43/final`, `$RUNS/seed-44/final`) are run the same way on the retrieval tasks.
+At 512 tokens the models were run on the 11 retrieval and 5 reranking tasks of JMTEB-lite (v1), the models of seeds 43 and 44 on the retrieval tasks only. At 8,192 tokens they were run on the five retrieval tasks with long documents: Jaqket, MultiLongDoc and three NLP Journal tasks.
 
 ### The other models
 
-Each model was run at the revision given, with `--length 512 --batch-size 32`. mLateOn and Sazanami-ColBERT-310m were also run on the five long sets at 8,192 tokens, with the options used above for the multi-vector model.
+Each model was run at the revision given. mLateOn and Sazanami-ColBERT-310m were also run on the five long sets at 8,192 tokens.
 
-| Model | `--kind` | `--revision` | Other options |
+| Model | Kind | Revision | Other options of `astilbe mteb` |
 | --- | --- | --- | --- |
 | lightonai/mLateOn | multi | `1a3f1d70415f80515ee4611ce3ba96ea7f5816ca` | |
 | mahiyama/Sazanami-ColBERT-310m | multi | `d8c337c7d2623266e2f848924038db97ea5a2a6f` | |
@@ -190,13 +105,6 @@ Each model was run at the revision given, with `--length 512 --batch-size 32`. m
 
 - **LFM2.5-ColBERT-350M**: its own code makes the model bidirectional. With transformers 5, that code fails at earlier revisions. Without `--trust-remote-code`, the model loads but is read as a causal LFM2, which gives wrong values.
 - **JaColBERTv2.5**: it is a Stanford ColBERT checkpoint whose `config.json` names `BertModel`. Sentence Transformers reads it correctly only from a copy that names `HF_ColBERT`. `--cut-only` keeps the model's own document length of 300 tokens.
-
-  ```bash
-  hf download answerdotai/JaColBERTv2.5 --revision 9a6a17ee36709801e642e3f877fd91ebffd0b27f --local-dir JaColBERTv2.5
-  astilbe stanford-copy JaColBERTv2.5 JaColBERTv2.5-stanford
-  astilbe jmteb --name JaColBERTv2.5-stanford --kind multi --length 512 --batch-size 32 --cut-only --results $OUT/jmteb512
-  ```
-
 - **Values from muscari's measurements**: the 8,192-token value of ruri-v3-310m, and the values of muscari-ja-310m-sae and -vocab, come from [muscari's measurements](https://tkhshtsh0917.github.io/muscari/measurements/muscari-ja/), made with MTEB 2.27.37.
 
 | Mean nDCG@10 | 11 retrieval, 512 | 5 long, 8,192 |
@@ -210,38 +118,9 @@ Each model was run at the revision given, with `--length 512 --batch-size 32`. m
 | LFM2.5-ColBERT-350M | 0.6813 | |
 | JaColBERTv2.5 | 0.6824 | |
 
-### Vectors per document
-
-These commands count the vectors per document:
-
-```bash
-CUDA_VISIBLE_DEVICES="" astilbe vectors --model $RUNS/seed-42/final --length 512 --tasks $RETRIEVAL --check 16 \
-  --out $OUT/vectors-512.json
-CUDA_VISIBLE_DEVICES="" astilbe vectors --model $RUNS/seed-42/final --length 8192 --tasks $LONG --check 4 \
-  --out $OUT/vectors-8192.json
-```
-
-The table in the card has the counts of the vectors stored in section 5. They are the same at one decimal, apart from two sets at 8,192 tokens: `astilbe vectors` gave 5,931.6 for MultiLongDoc and 8,082.1 for NLP Journal abs-article, the stored vectors 5,932.5 and 8,082.2. The cause was not looked into.
-
 ## 5. Scoring from stored vectors
 
-Fusion and compression are measured on vectors encoded once and stored. The two models are:
-
-- `MULTI=$RUNS/seed-42/final`
-- `SPARSE`: a local copy of tkhshtsh0917/muscari-ja-310m-sae at the commit `f59dd665b5959cfb69ef81502d97d7fd4cff8226`, made with `hf download tkhshtsh0917/muscari-ja-310m-sae --revision COMMIT --local-dir muscari-ja-310m-sae`.
-
-```bash
-# store KIND MODEL SET LENGTH OUT [OPTION...]: encode one set with one model, with the settings used for the figures
-store() {
-  local kind=$1 model=$2 set=$3 length=$4 out=$5 extra
-  shift 5
-  case $kind in
-    multi) extra=(--query-length 256 --precision float32); [ $length = 8192 ] && extra+=(--token-budget 32768);;
-    sparse) extra=(--query-dims 64 --document-dims 256); [ $length = 8192 ] && extra+=(--token-budget 8192);;
-  esac
-  astilbe encode --kind $kind --model $model --set $set --length $length --batch-size 32 "${extra[@]}" "$@" --out $out
-}
-```
+Fusion and compression are measured on vectors encoded once and stored, with the model above and tkhshtsh0917/muscari-ja-310m-sae at the commit `f59dd665b5959cfb69ef81502d97d7fd4cff8226` (64 weights per query, 256 per document).
 
 ### Development sets: the weight of the sparse score
 
@@ -249,27 +128,6 @@ Three sets were scored:
 
 - `dev-ft7` and `dev-jagov`, at 512 tokens;
 - the dev split of MultiLongDoc, at 8,192 tokens. It has the documents of the test split, so the stores of the test split supply its document side.
-
-```bash
-task=MultiLongDocRetrieval
-for split in test dev; do astilbe sets export --task $task --split $split --out $OUT/sets/$task-$split; done
-
-for kind in multi sparse; do
-  [ $kind = multi ] && model=$MULTI || model=$SPARSE
-  store $kind $model $OUT/sets/$task-test 8192 $OUT/stores/$kind-8192-$task
-  store $kind $model $OUT/sets/$task-dev 8192 $OUT/stores/$kind-dev-long --documents-from $OUT/stores/$kind-8192-$task
-  astilbe score --store $OUT/stores/$kind-dev-long --out $OUT/scores/dev-long/$kind.npy
-  for set in dev-ft7 dev-jagov; do
-    store $kind $model $SETS/$set 512 $OUT/stores/$kind-$set
-    astilbe score --store $OUT/stores/$kind-$set --out $OUT/scores/$set/$kind.npy
-  done
-done
-
-astilbe fuse select --out $OUT/fusion-dev.json dev-ft7=$SETS/dev-ft7:$OUT/scores/dev-ft7 \
-  dev-jagov=$SETS/dev-jagov:$OUT/scores/dev-jagov dev-long=$OUT/sets/$task-dev:$OUT/scores/dev-long
-astilbe fuse select --out $OUT/fusion-dev-512.json dev-ft7=$SETS/dev-ft7:$OUT/scores/dev-ft7 \
-  dev-jagov=$SETS/dev-jagov:$OUT/scores/dev-jagov
-```
 
 | Mean nDCG@10, by the weight of the sparse score | 0 | 0.1 | 0.2 | 0.3 | 0.5 | 1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -283,38 +141,13 @@ astilbe fuse select --out $OUT/fusion-dev-512.json dev-ft7=$SETS/dev-ft7:$OUT/sc
 
 ### Test sets, measured once
 
-Each test set is exported, encoded and scored once at its length: 512 tokens for the 11 retrieval tasks, 8,192 for the 5 long sets. A set is named `LENGTH-TASK`.
+Each test set was scored once at its length: 512 tokens for the 11 retrieval tasks, 8,192 for the 5 long sets.
 
-```bash
-for item in $(for t in $RETRIEVAL; do echo 512:$t; done) $(for t in $LONG; do echo 8192:$t; done); do
-  length=${item%%:*} task=${item#*:} name=$length-$task
-  [ -e $OUT/sets/$task-test ] || astilbe sets export --task $task --split test --out $OUT/sets/$task-test
-  for kind in multi sparse; do
-    [ $kind = multi ] && model=$MULTI || model=$SPARSE
-    [ -e $OUT/stores/$kind-$name ] || store $kind $model $OUT/sets/$task-test $length $OUT/stores/$kind-$name
-    astilbe score --store $OUT/stores/$kind-$name --out $OUT/scores/$name/$kind.npy
-  done
-  astilbe fuse apply --selected $OUT/fusion-dev-512.json --out $OUT/fusion/$name.json \
-    $name=$OUT/sets/$task-test:$OUT/scores/$name
-  astilbe compress --set $OUT/sets/$task-test --store $OUT/stores/multi-$name --arms int8,ward2,ward3 \
-    --out $OUT/compression/$name.json
-done
-
-checks() { for t in $2; do echo "$t=$OUT/sets/$t-test:$OUT/scores/$1-$t"; done; }
-astilbe scoring-check --runs $OUT/jmteb512/runs.jsonl --multi seed-42/final --length 512 \
-  --out $OUT/check-512.json $(checks 512 "$RETRIEVAL")
-astilbe scoring-check --runs $OUT/jmteb8192/runs.jsonl --multi seed-42/final --length long \
-  --out $OUT/check-long.json $(checks 8192 "$LONG")
-
-astilbe fusion-summary --selected $OUT/fusion-dev-512.json --out $OUT/fusion-test.json $OUT/fusion/*.json
-astilbe compression-summary --baseline $OUT/fusion-test.json --out $OUT/compression-test.json $OUT/compression/*.json
-```
-
-- **`scoring-check`**: it compares the stored scores with the values MTEB recorded for the same model. They must agree within 0.001 at 512 tokens and 0.002 at 8,192. They did on every set.
+- **Check**: the values from the stored scores had to agree with those MTEB recorded for the same model, within 0.001 at 512 tokens and 0.002 at 8,192. They did on every set.
 - **The compression arms** are the three that the development sets kept for version 0.1.0 of the model. The others (sign bits, PCA to 64 dimensions, one vector per bunsetsu, a quarter of the vectors) were not measured with this one.
 - **Bytes in the card**: each arm's ratio is its `bytes_per_document` divided by the float16 size of the uncompressed vectors of a document (256 bytes for each of the `vectors_per_document` of the `int8` arm, which keeps every vector), averaged over the 16 test sets.
 
-| nDCG@10 | astilbe | muscari | astilbe + 0.1 × muscari | int8 | ward2 | ward3 |
+| nDCG@10 | astilbe | muscari | astilbe + 0.1 × muscari | int8 | half the vectors | a third |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **11 retrieval, 512** | **0.7481** | **0.7336** | **0.7618** | **0.7482** | **0.7393** | **0.6857** |
 | **5 long, 8,192** | **0.9010** | **0.8459** | **0.8925** | **0.9010** | **0.8955** | **0.8575** |
@@ -336,31 +169,17 @@ astilbe compression-summary --baseline $OUT/fusion-test.json --out $OUT/compress
 | NLPJournalTitleIntro, 8,192 | 0.9773 | 0.9698 | 0.9815 | 0.9774 | 0.9778 | 0.9727 |
 
 - **Fusion**: at 512 tokens the weight of 0.1 adds 0.0137 to the mean, more than the 0.01 asked for. At 8,192 tokens it takes 0.0085 away: MultiLongDoc falls by 0.0496, and the other four move by −0.0007 to +0.0042; the weight was not chosen for that length, and the fusion is not recommended there.
-- **Compression** (`compression-summary`): int8 is "same". Half the vectors (ward2) are "nearly kept", 0.0088 and 0.0055 below the uncompressed means. A third of the vectors (ward3) is 0.0624 and 0.0435 below.
+- **Compression**: int8 is the same. Half the vectors are 0.0088 and 0.0055 below the uncompressed means, and a third of them 0.0624 and 0.0435. These two columns merged vectors with this project's own Ward clustering in windows of 512 tokens, which did not keep the prompt apart; it was replaced by Sentence Transformers' pooling in 1.0.0 (next section).
 - These are values of the published seed only.
 
 ### Merged with the prompt kept apart
 
-`ward2` and `ward3` above merge every vector of a document, the prompt's included. That is why this model loses so much with them. The vector of the last token of the document prompt, `:`, is nearly the same in every document (cosine 0.997 or more between documents of the development sets examined), and on three of those four sets 52 to 55% of the query tokens match it best (14% on the fourth). It is a common floor under the scores. Merged with words of the text, the floor differs from document to document.
+The columns of a half and a third above merge every vector of a document, the prompt's included. That is why this model loses so much with them. The vector of the last token of the document prompt, `:`, is nearly the same in every document (cosine 0.997 or more between documents of the development sets examined), and on three of those four sets 52 to 55% of the query tokens match it best (14% on the fourth). It is a common floor under the scores. Merged with words of the text, the floor differs from document to document.
 
-Sentence Transformers' `HierarchicalTokenPooling` can keep leading vectors out of the merging. Four are needed here: the start token and the three tokens of the prompt, `検索`, `文書` and `:`. (The space after `:` is a token of its own before some texts; it is merged like the text.) [examples/pooling](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/pooling) scores the stored vectors after it:
+Sentence Transformers' `HierarchicalTokenPooling` can keep leading vectors out of the merging. Four are needed here: the start token and the three tokens of the prompt, `検索`, `文書` and `:`. (The space after `:` is a token of its own before some texts; it is merged like the text.)
 
-```bash
-for t in $RETRIEVAL; do
-  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t \
-    --factors 2,3 --protected 1,4 --leave-out 3 --out $OUT/pooling/512-$t.json
-  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t \
-    --factors 4 --protected 4 --out $OUT/pooling-quarter/512-$t.json
-done
-for t in $LONG; do
-  python examples/pooling/score.py --set $OUT/sets/$t-test --store $OUT/stores/multi-8192-$t \
-    --factors 2,3 --protected 4 --out $OUT/pooling/8192-$t.json
-done
-```
-
-- **Rule, fixed before these values were seen**: a number of vectors is recommended if the mean of the 11 tasks and that of the 5 long sets each fall by at most 0.01, and every task that falls by 0.02 or more is named in the card. The values of `ward2` and `ward3` above were known.
+- **Rule, fixed before these values were seen**: a number of vectors is recommended if the mean of the 11 tasks and that of the 5 long sets each fall by at most 0.01, and every task that falls by 0.02 or more is named in the card. The values of the two columns were known.
 - **Check**: the unmerged values had to agree with the ones above, within 0.001 at 512 tokens and 0.002 at 8,192. They did on every set.
-- `--workers` sets the number of merging processes; by default there is one per processor. Merging takes most of the time on long documents.
 
 | nDCG@10 | all vectors | half, 4 kept apart | a third, 4 kept apart | a quarter, 4 kept apart | half, 1 kept apart | a third, 1 kept apart | without the vector of `:` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -392,32 +211,7 @@ done
 
 ## 6. In a PLAID index
 
-The scripts are in [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/plaid). fast-plaid is built for a given version of PyTorch, so the index has an environment of its own. The figures used version 1.7.0 for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), and one RTX 4090.
-
-```bash
-uv venv --python 3.12 .venv-plaid
-uv pip install --python .venv-plaid/bin/python torch==2.8.0 fast-plaid==1.7.0.280 numpy
-PLAID_PYTHON=.venv-plaid/bin/python   # index.py runs with this one, the other scripts with that of astilbe
-
-for item in $(for t in $RETRIEVAL; do echo 512:$t; done) 8192:MultiLongDocRetrieval; do
-  task=${item#*:} name=${item%%:*}-$task
-  store=$OUT/stores/multi-$name pooled=$OUT/pooled/$name rankings=$OUT/plaid/$name
-  python examples/plaid/pool.py --store $store --out $pooled
-
-  # index VECTORS BITS PROBES ARM: run in the environment of fast-plaid
-  index() {
-    $PLAID_PYTHON examples/plaid/index.py --vectors $1 --queries $store/queries --nbits $2 --probes $3 \
-      --index $OUT/scratch/$name-$4-$2bit --out $rankings/$4-$2bit.json
-  }
-  index $store/documents 4 8,32 none
-  index $store/documents 2 8 none
-  index $pooled/ward2 4 8 ward2
-  index $pooled/ward3 4 8 ward3
-
-  python examples/plaid/evaluate.py --set $OUT/sets/$task-test --store $store --pooled $pooled --rankings $rankings \
-    --out $OUT/plaid/$name.json
-done
-```
+The index is that of fast-plaid 1.7.0, for PyTorch 2.8 with CUDA 12.8 (`fast-plaid==1.7.0.280`), on one RTX 4090. [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid) builds one from a store and compares its rankings with exact scoring.
 
 - **Settings**: the defaults of PyLate, which uses the same library: 4 bits, 8 centroids probed per query token, up to 8,192 documents scored in full, 4 k-means iterations, seed 42. One differs: k-means runs without the Triton kernels, whose results vary between runs. Nothing was tuned.
 - **Rule, fixed beforehand**: the index is reported as usable if 4 bits per component, without pooling, lower the mean of the 11 tasks by at most 0.01.
@@ -441,37 +235,13 @@ done
 
 - **Without pooling**, 4 bits per component change the mean by +0.0009. Probing 32 centroids instead of 8 gives the same values to within 0.0002.
 - **2 bits** cost 0.0025 on the 11 tasks and 0.0250 on MultiLongDoc at 8,192 tokens.
-- **With pooling**, the vectors are those of `ward2` and `ward3`, which do not keep the prompt apart; vectors merged with it kept apart were not measured in an index. The differences are from exact scoring of the pooled vectors. The loss of pooling itself comes on top (section 5): the order of the arms is the one of exact scoring.
-- **Size**: the files a search reads (centroids, codes, residuals and inverted lists), averaged over the 11 sets, against the float16 vectors before pooling.
+- **With merged vectors**, they are those of the first table of section 5, which did not keep the prompt apart; vectors merged with it kept apart were not measured in an index. The differences are from exact scoring of the pooled vectors. The loss of the merging itself comes on top (section 5): the order of the columns is the one of exact scoring.
+- **Size**: the files a search reads (centroids, codes, residuals and inverted lists), averaged over the 11 sets, against the float16 vectors before merging.
 - One index per setting, of the published seed. Search speed was not measured.
 
 ## 7. Behind a first stage
 
-[examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/v0.2.2/examples/two_stage) measures how many candidates a first stage has to give. The first stages are computed exactly from the stores of section 5. BM25 is that of Elasticsearch 9.6.0, with its plugin analysis-kuromoji and the default constants (k1 = 1.2, b = 0.75).
-
-The dense model needs its prompts, which its saved configuration does not have:
-
-```bash
-hf download cl-nagoya/ruri-v3-310m --revision 18b60fb8c2b9df296fb4212bb7d23ef94e579cd3 --local-dir ruri-v3-310m
-python - <<'END'
-import json
-from pathlib import Path
-
-path = Path("ruri-v3-310m/config_sentence_transformers.json")
-config = json.loads(path.read_text()) | {"prompts": {"query": "検索クエリ: ", "document": "検索文書: "}}
-path.write_text(json.dumps(config, ensure_ascii=False, indent=2))
-END
-
-uv pip install elasticsearch==9.6.2
-for t in $RETRIEVAL; do
-  store dense ruri-v3-310m $OUT/sets/$t-test 512 $OUT/stores/dense-512-$t
-  python examples/two_stage/bm25.py --set $OUT/sets/$t-test --url http://localhost:9200 --out $OUT/bm25/$t.npy
-  python examples/two_stage/first_stages.py --set $OUT/sets/$t-test --bm25 $OUT/bm25/$t.npy \
-    --store $OUT/stores/multi-512-$t --sparse $OUT/stores/sparse-512-$t --dense $OUT/stores/dense-512-$t \
-    --out $OUT/first-stages/$t.json
-done
-python examples/two_stage/summarize.py --out $OUT/first-stages.json $OUT/first-stages/*.json
-```
+[examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/two_stage) measures how many candidates a first stage has to give. The first stages are computed exactly from stored vectors. BM25 is that of Elasticsearch 9.6.0, with its plugin analysis-kuromoji and the default constants (k1 = 1.2, b = 0.75). The dense model is ruri-v3-310m at the revision of section 4, with its prompts `検索クエリ: ` and `検索文書: `, which its saved configuration does not have.
 
 - **Rule, fixed before these values were seen**: N candidates are enough if the loss is at most 0.005, both over the 11 tasks and over the six sets of 10,000 documents or more. The loss is the mean change from exact scoring, with a gain on a task counted as 0. Without that, the gain on MultiLongDoc would hide the losses elsewhere.
 - **Check**: the exact values had to agree with those of section 5, within 0.001. They did on every set.
@@ -518,17 +288,8 @@ The 95% interval of the loss on the large sets (queries drawn again within each 
 
 ### In the engines
 
-One set, JaGovFaqs, was loaded into each engine on a machine with 8 vCPUs of an AMD EPYC 4564P. OpenSearch and Elasticsearch had analysis-kuromoji installed and a heap of 8 GB.
-
-```bash
-uv pip install qdrant-client==1.21.0 opensearch-py==3.2.0 elasticsearch==9.6.2
-t=JaGovFaqsRetrieval
-stored=(--set $OUT/sets/$t-test --store $OUT/stores/multi-512-$t --sparse $OUT/stores/sparse-512-$t)
-python examples/two_stage/in_qdrant.py "${stored[@]}" --url http://localhost:6333 --out $OUT/engines/qdrant.json
-python examples/two_stage/in_opensearch.py "${stored[@]}" --url http://localhost:9200 --out $OUT/engines/opensearch.json
-python examples/two_stage/in_elasticsearch.py "${stored[@]}" --url http://localhost:9200 --out $OUT/engines/elasticsearch.json
-```
+One set, JaGovFaqs, was loaded into Qdrant 1.21.0, OpenSearch 3.10.1 and Elasticsearch 9.6.0 on a machine with 8 vCPUs of an AMD EPYC 4564P. OpenSearch and Elasticsearch had analysis-kuromoji installed and a heap of 8 GB.
 
 - **Rule, fixed beforehand**: a way of searching is reported as confirmed if its nDCG@10 is within 0.002 of the value computed without an engine. For Qdrant, the best 10 of its own MaxSim and of `rerank.py` also had to agree by 99%; they agreed by 99.8%. OpenSearch and Elasticsearch cut words in their own way, so BM25 with the mean vector was only reported there; the guide compares it with the second measurement above, which was made afterwards.
 - **Values and times** are in [Search a large corpus](guides/first-stage.md#in-a-search-engine). The times come from the longer scripts: medians over 200 queries, one at a time, after a warm-up. Those scripts also merged each index of OpenSearch and Elasticsearch into one segment, which the scripts here do not. In OpenSearch, BM25 with the mean vector took 50 ms on the 13 segments that loading left, and 21 ms after merging them.
-- **The scripts here are shorter forms of those that were run** (see [above](#what-was-and-was-not-checked)).
+- **The scripts here are shorter forms of those that were run.** [The page of 0.2.2](https://github.com/tkhshtsh0917/astilbe/blob/v0.2.2/docs/reproduce.md#what-was-and-was-not-checked) says how the two were compared.

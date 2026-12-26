@@ -1,4 +1,4 @@
-"""Fusion: the scaled sparse score, the readouts, the choice of weights and the test-set summary."""
+"""Fusion: the scaled sparse score, the readouts and the choice of weights."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from conftest import write_set
 
-from astilbe.scoring import fuse, fusion_summary
+from astilbe.scoring import fuse
 
 ARMS = ["multi", "dense", "sparse", "mv+d", "mv+s", "d+s", "mv+d+s"]
 
@@ -51,27 +51,6 @@ def test_ties_go_to_the_smaller_weights() -> None:
     assert (chosen["mv+d+s"]["lambda"], chosen["mv+d+s"]["mu"]) == (0, 0)
 
 
-def applied(values: dict[str, float]) -> list[dict]:
-    names = [f"512-t{i}" for i in range(11)] + [f"8192-l{i}" for i in range(5)]
-    return [{arm: {"sets": {name: values[arm]}} for arm in ARMS} for name in names]
-
-
-def test_judgements_use_the_margin_and_the_seed_spread() -> None:
-    values = {"multi": 0.70, "dense": 0.69, "sparse": 0.60, "mv+d": 0.712, "mv+s": 0.70, "d+s": 0.705, "mv+d+s": 0.714}
-    found = fusion_summary.metrics_of(applied(values))
-    development = {arm: {"mean": 0.5} for arm in ARMS} | {"mv+d+s": {"mean": 0.6}}
-    result = fusion_summary.judgements(found, development)
-
-    assert result["best_fusion"] == "mv+d+s"
-    assert result["a"] and result["c"] and not result["b"]
-    assert found["multi"]["M_main"] == pytest.approx(0.70)
-
-
-def test_a_wrong_number_of_sets_stops() -> None:
-    with pytest.raises(SystemExit):
-        fusion_summary.metrics_of([{"multi": {"sets": {"512-a": 0.5}}}])
-
-
 def test_the_output_is_not_overwritten(tmp_path: Path) -> None:
     out = tmp_path / "selected.json"
     out.write_text(json.dumps({}))
@@ -100,10 +79,27 @@ def test_without_a_dense_model_the_other_arms_keep_their_values(tmp_path: Path) 
         )
         results[name] = [json.loads((tmp_path / f"{name}{end}.json").read_text()) for end in ("", "-2")]
 
-    assert list(results["two"][0]) == ["multi", "sparse", "mv+s"]
+    assert list(results["two"][0]) == ["multi", "sparse", "mv+s", "rrf", "rdr"]
     assert list(results["three"][0]) == [*ARMS, "rrf", "rdr"]
     for two, three in zip(results["two"], results["three"], strict=True):
-        assert all(two[arm] == three[arm] for arm in two)
+        assert all(two[arm] == three[arm] for arm in ("multi", "sparse", "mv+s"))
+
+
+def test_the_readouts_are_over_the_models_that_were_selected(tmp_path: Path) -> None:
+    for name in ("two", "three"):
+        (tmp_path / name).mkdir()
+    two = write_toy(tmp_path / "two", ["multi", "sparse"])
+    three = write_toy(tmp_path / "three", ["multi", "sparse", "dense"])  # the same multi and sparse scores
+    fuse.main(["select", "--out", str(tmp_path / "s.json"), two])
+    fuse.main(["apply", "--selected", str(tmp_path / "s.json"), "--out", str(tmp_path / "a.json"), three])
+    selected, applied = (json.loads((tmp_path / f"{name}.json").read_text()) for name in ("s", "a"))
+
+    matrices = {name: np.load(tmp_path / "three" / "scores" / f"{name}.npy") for name in ("multi", "sparse")}
+    scores = fuse.arm_scores("rrf", matrices, 0, 0, ("multi", "sparse"))
+    assert np.array_equal(scores, fuse.rrf([matrices["multi"], fuse.scaled_sparse(matrices["sparse"])]))
+    for arm in ("rrf", "rdr"):
+        assert selected[arm]["models"] == ["multi", "sparse"]
+        assert applied[arm]["sets"] == selected[arm]["sets"]
 
 
 def test_apply_stops_when_a_selected_arm_has_no_matrix(tmp_path: Path) -> None:
@@ -115,16 +111,6 @@ def test_apply_stops_when_a_selected_arm_has_no_matrix(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="dense.npy"):
         toy = write_toy(tmp_path / "two", ["multi", "sparse"])
         fuse.main(["apply", "--selected", str(tmp_path / "s.json"), "--out", str(tmp_path / "a.json"), toy])
-
-
-def test_judgements_without_a_dense_model() -> None:
-    values = {"multi": 0.70, "dense": 0.0, "sparse": 0.60, "mv+d": 0.0, "mv+s": 0.712, "d+s": 0.0, "mv+d+s": 0.0}
-    found = fusion_summary.metrics_of(applied(values))
-    found = {arm: found[arm] for arm in ("multi", "sparse", "mv+s")}
-    result = fusion_summary.judgements(found, {arm: {"mean": 0.5} for arm in found})
-
-    assert result["best_fusion"] == "mv+s" and result["a"]
-    assert result["a_gain_M_main"] == pytest.approx(0.012) and "b" not in result and "c" not in result
 
 
 def test_select_stops_when_no_arm_has_its_matrices(tmp_path: Path) -> None:
@@ -141,19 +127,4 @@ def test_select_names_a_matrix_that_only_some_sets_have(tmp_path: Path, capsys: 
     fuse.main(["select", "--out", str(tmp_path / "selected.json"), three, two])
 
     assert "dense.npy is not used: missing in other" in capsys.readouterr().out
-    assert list(json.loads((tmp_path / "selected.json").read_text())) == ["multi", "sparse", "mv+s"]
-
-
-def test_judgements_without_a_sparse_model() -> None:
-    values = {"multi": 0.70, "dense": 0.69, "sparse": 0.0, "mv+d": 0.712, "mv+s": 0.0, "d+s": 0.0, "mv+d+s": 0.0}
-    found = fusion_summary.metrics_of(applied(values))
-    found = {arm: found[arm] for arm in ("multi", "dense", "mv+d")}
-    result = fusion_summary.judgements(found, {arm: {"mean": 0.5} for arm in found})
-
-    assert result["best_fusion"] == "mv+d" and result["a"] and result["c"] and "b" not in result
-
-
-def test_judgements_without_a_fusion_stop() -> None:
-    found = {"multi": {"M_main": 0.7, "M_long": 0.9, "tasks": {}}}
-    with pytest.raises(SystemExit, match="no fusion arm"):
-        fusion_summary.judgements(found, {"multi": {"mean": 0.5}})
+    assert list(json.loads((tmp_path / "selected.json").read_text())) == ["multi", "sparse", "mv+s", "rrf", "rdr"]

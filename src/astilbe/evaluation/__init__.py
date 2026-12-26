@@ -1,1 +1,1 @@
-"""Evaluation: the selection score, JMTEB-lite runs and their summaries, and vector counts."""
+"""Evaluation: sets of one's own, MTEB tasks and their summaries, and vector counts."""

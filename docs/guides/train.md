@@ -1,44 +1,75 @@
 # Train a model
 
-`astilbe train` trains a multi-vector model (`--kind multi`) or a dense model (`--kind dense`) from a Hugging Face encoder on rows with a query, a positive, four negatives and a teacher's score for each passage.
+`astilbe train` turns an encoder into a multi-vector model, on rows with a query, a relevant document, negatives and, for distillation, a teacher's score of each document. Any encoder that Sentence Transformers loads will do, in any language.
 
 ```bash
-astilbe train --kind multi --data train.parquet --batch-size 32 --doc-length 512 --seed 42 \
-  --teacher-temperature 4 --contrastive-weight 0 --stop-at 2348 --out runs/multi
+astilbe train --model your/encoder --data-files train.parquet \
+  --query-prompt "query: " --document-prompt "passage: " \
+  --teacher-temperature 4 --contrastive-weight 0 --out-dir runs/model
 ```
+
+The model in `runs/model/final` loads with Sentence Transformers alone: `MultiVectorEncoder("runs/model/final")`.
 
 ## The training file
 
-A Parquet file with one row per query:
+`--data-files` takes Parquet, JSON Lines and CSV files. The columns can have any name:
 
-| Column | What |
-| --- | --- |
-| `anc` | the query |
-| `pos` | the positive passage |
-| `neg` | a list of four negative passages |
-| `pos_score`, `neg_scores` | the teacher's raw scores (logits) of the positive and of the four negatives |
+| Option | Default | What a cell holds |
+| --- | --- | --- |
+| `--query-column` | `query` | the query |
+| `--positive-column` | `positive` | a relevant document |
+| `--negative-columns` | `negatives` | a negative, or a list of them; several columns can be named |
+| `--positive-score-column` | `positive_score` | the teacher's score of the relevant document |
+| `--negative-score-columns` | `negative_scores` | the teacher's scores of the negatives, in the same order |
 
-The rows are shuffled with `--seed`; `--rows N` keeps the first `N` after shuffling. The file of the published model is made by the data steps of [muscari v1.0.0](https://github.com/tkhshtsh0917/muscari/tree/v1.0.0/examples/muscari_ja_data) ([The steps behind the figures](../reproduce.md#1-data)).
+- **Every row needs the same number of negatives.** `--negatives N` uses the first `N` of each row; without it, the number of the first row counts. A row with fewer stops the command.
+- **The scores are read only with `--teacher-temperature`.** They are the raw scores (logits) of a cross-encoder. For a file without them:
 
-## The model and the loss
+    ```python
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import torch
+    from sentence_transformers import CrossEncoder
 
-- **Model**: `--model` (default `cl-nagoya/ruri-v3-pt-310m`). A multi-vector model is the encoder, a 128-dimensional projection without bias, a mask and a normalisation; a dense model adds mean pooling. The prompts `検索クエリ: ` and `検索文書: ` are added to every column.
-- **Loss**: an in-batch contrastive term over every passage of the batch (MaxSim scores, not scaled; cosine scores scaled by 20 for a dense model). With `--teacher-temperature T`, the KL divergence between the softmax of the model's scores over the row's five passages and that of the teacher's logits divided by `T` is added, with weight 1. Without it, the contrastive term is the whole loss. `--contrastive-weight W` (default 1) multiplies the contrastive term; at 0, the setting of the published model, it learns from the teacher's scores of each row's five passages alone. Both terms come from one forward pass and give the same values as Sentence Transformers' built-in losses.
-- **Settings that are fixed**: learning rate 2e-5 (1e-4 for the projection), 5% warm-up and a linear decay over one pass of the file, gradient clipping at 1, bfloat16 (`--no-bf16` for float32), gradient checkpointing, no duplicate texts within a batch, queries cut at 128 tokens in training. `--doc-length` cuts the passages.
+    teacher = CrossEncoder("your/reranker", activation_fn=torch.nn.Identity())  # logits, not probabilities
+    table = pq.read_table("rows.parquet").to_pydict()
+    documents = [[positive, *negatives] for positive, negatives in zip(table["positive"], table["negatives"])]
+    pairs = [(query, document) for query, texts in zip(table["query"], documents) for document in texts]
+    scores = iter(teacher.predict(pairs, batch_size=64).tolist())
+    rows = [[next(scores) for _ in texts] for texts in documents]
+    table |= {"positive_score": [row[0] for row in rows], "negative_scores": [row[1:] for row in rows]}
+    pq.write_table(pa.table(table), "train.parquet")
+    ```
 
-## Saves and the schedule
+- The rows are shuffled with `--seed`; `--rows N` keeps the first `N` after shuffling.
 
-- `--save-steps 2348,4695` saves the model under `OUT/step-N`; the end of the run is `OUT/final`. A multi-vector model is saved with documents cut at 512 tokens and queries at 256, the lengths it is evaluated at. `--save-initial` also saves the model before training, as `OUT/step-0`.
-- `--stop-at N` ends the run after step `N` while the learning-rate schedule stays that of the whole pass, so the model is the one the full run has at step `N`, up to randomness.
-- Before training, `OUT/setup.txt` records the modules, the prompts and the tokens of the first query and positive. After it, `OUT/log_history.json` holds the loss and its two terms at every logged step.
+## The encoder, its prompts and its lengths
+
+- **`--model`** is an encoder or a model to train further. An encoder gets a projection to 128 dimensions with random weights, a mask and a normalisation. A model that already is a `MultiVectorEncoder` keeps its own.
+- **Prompts** are the texts an encoder expects in front of a query and of a document. Its model card names them; give them as they are written there, spaces included. Without the options the model keeps the prompts it was saved with, and an encoder without any gets none. They are saved with the model, so that `encode_query` and `encode_document` add them.
+- **`--query-length` and `--document-length`** cut the texts in training (128 and 512 tokens). `--saved-query-length` and `--saved-document-length` set the limits of the saved model, if they should differ.
+
+## The loss
+
+Two terms come from one forward pass:
+
+- **The contrastive term** scores a row's relevant document against every other document of the batch, by MaxSim. `--scale` multiplies the scores (1 by default; 20 for a dense model, whose scores are cosines).
+- **The distillation term**, with `--teacher-temperature T`, is the KL divergence between the softmax of the model's scores over the row's own documents and that of the teacher's scores divided by `T`.
+
+`--contrastive-weight` and `--distill-weight` weigh them. The values are those of the losses built into Sentence Transformers.
+
+**Which terms to use** depends on the teacher and the data. For [astilbe-ja-310m](../reproduce.md#the-weight-of-the-contrastive-term), the teacher's scores alone (`--contrastive-weight 0`) were better on long documents, on queries with several conditions and on FAQ, and equal elsewhere. That is one encoder and one teacher: compare both on a development set of yours.
+
+## The run
+
+- **Defaults**: one pass over the rows (`--max-steps` for another length), 32 rows per step, learning rate 2e-5 and 1e-4 for the projection, 5% of the steps with a rising rate and a linear decay, gradient clipping at 1, bfloat16 (`--no-bf16` for float32), gradient checkpointing, no duplicate texts within a batch.
+- **`--save-steps 1000 2000`** saves the model under `OUT/step-N`; the end of the run is `OUT/final`. `--save-initial` also saves the model before training, as `OUT/step-0`.
+- **`--stop-at N`** ends the run after step `N` while the learning-rate schedule stays that of the whole run, so the model is the one the full run has at step `N`, up to randomness.
+- **`OUT/setup.txt`** records, before training, the modules, the prompts and the tokens of the first query and relevant document: look at it before a long run. `OUT/log_history.json` holds the loss and its two terms at every logged step.
 - `OUT` must not exist.
 
-## Choosing the loss and the checkpoint
+Longer is not always better: check several steps on [sets of your own](evaluate.md). The published model stops at a quarter of a pass, because its results on FAQ fell with every further step ([the values](../reproduce.md#the-checkpoint)).
 
-`astilbe selection-score` measures S, the mean nDCG@10 on two selection sets (`dev-ft7` and `dev-jagov`), scoring every query against the whole corpus:
+## A dense model on the same rows
 
-```bash
-astilbe selection-score --kind multi --model runs/multi/final --sets work/sets --out out/final.json
-```
-
-`astilbe choose-loss` applies the rule fixed before the pilot runs: three settings (`contrastive`, `kl4`, `kl2`), three seeds each, a margin of 0.005 in mean S, no drop of 0.01 on either set, and no failed or broken run. `astilbe choose-checkpoint` takes the checkpoint with the highest S, or a later one within 0.003 of it. `astilbe choose-loss --help` states the rule in full; [The steps behind the figures](../reproduce.md#2-choosing-the-loss) gives the runs and their values.
+`--kind dense` trains a model with one vector per text (mean pooling, cosine) on the same rows with the same two terms. It is there for comparison: what do vectors per token bring over one vector, all else equal?

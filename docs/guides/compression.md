@@ -1,30 +1,32 @@
 # Smaller indexes
 
-`astilbe compress` applies each arm to the stored document vectors of a multi-vector model, without training, and scores the queries against them by MaxSim. Queries are unchanged, except under PCA.
+A multi-vector index holds one vector per token: 128 components in float16 are 256 bytes, so a document of 400 tokens takes 100 kB. Two things make it smaller, and they add up: fewer vectors per document, and fewer bytes per vector. Both are applied to stored vectors, without training, so that their cost can be measured before an index is built.
+
+## Fewer vectors
+
+`astilbe pool` merges similar vectors of a document into their mean, with the token pooling of Sentence Transformers (`HierarchicalTokenPooling`, after [Clavié, Chaffin and Adams](https://arxiv.org/abs/2409.14683)). The result is a store like any other:
 
 ```bash
-astilbe compress --set sets/dev-ft7 --store stores/multi-dev-ft7 --pca-from stores/multi-train --out out/compress-dev-ft7.json
+astilbe pool --store stores/faq --pool-factor 2 --protected-tokens 4 --out stores/faq-half
+astilbe score --store stores/faq-half --out scores/faq-half/multi.npy
+astilbe evaluate --scores scores/faq-half/multi.npy --sets sets/faq --out out/faq-half.json
 ```
 
-| Arm | What happens to a document's vectors | Bytes per vector |
-| --- | --- | ---: |
-| `none` | nothing | 256 |
-| `int8` | each vector rounded to 127 steps of its largest absolute component (one float16 scale per vector) | 130 |
-| `binary` | the sign of each component, at unit length | 16 |
-| `pca64` | projected to 64 dimensions fitted on a sample of `--pca-from`'s tokens (queries too) | 128 |
-| `ward2`, `ward3`, `ward4` | within windows of 512 tokens, grouped by Ward linkage on Euclidean distances into ⌈n / factor⌉ clusters, each replaced by its mean at unit length | 256 |
-| `bunsetsu` | one vector per Japanese phrase: a content word and the function words after it, cut by MeCab (needs the `phrases` extra) | 256 |
+`--pool-factor 2` leaves about half of the vectors, `3` a third.
 
-- `--arms` picks the arms (default: all). Each arm reports nDCG@10, vectors per document and bytes per document.
-- Ward pooling follows token pooling by clustering (Clavié, Chaffin and Adams), in an implementation of this project's own: the windows and the count ⌈n / factor⌉ differ from Sentence Transformers' `HierarchicalTokenPooling`, which keeps the first token out, clusters on cosine distances without windows and keeps ⌊n / factor⌋ clusters.
-- `--part NAME` compresses and scores one part of a merged set.
-- Pooled documents are written one arm at a time to a scratch folder next to the output and removed after scoring.
+### Merge vectors, but not the prompt
 
-`astilbe compression-summary` takes the results on the 16 test sets, compares each arm's M_main and M_long with the uncompressed values from `astilbe fusion-summary`, and words the larger drop: at most 0.005 on both is "same", at most 0.01 "nearly kept". [The steps behind the figures](../reproduce.md#test-sets-measured-once) has the values of the published model.
+**`--protected-tokens` keeps the first vectors of a document out of the merging.** Set it to the number of special tokens and prompt tokens at the start of a tokenized document. In a model trained with a document prompt, the vector of one of its tokens can work as a common floor under the scores of all documents, and merging it with words of the text breaks that. It is not a small effect. For [astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m) 0.2.0, whose documents start with four such tokens (the start token and `検索文書: `):
 
-## Merge vectors, but not the prompt
+| Mean nDCG@10 of 11 retrieval tasks (0.748 with every vector) | half as many vectors | a third as many |
+| --- | ---: | ---: |
+| 4 vectors kept apart | 0.745 | 0.738 |
+| 1 kept apart (the default) | 0.737 | 0.688 |
 
-With [astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m) 0.2.0, merge with Sentence Transformers' own class and keep the first four vectors of a document out of the merging:
+- **Another model needs its own number.** Count, and measure: with the same encoder and prompts, the earlier weights of this model (0.1.0) lost at most 0.005 without keeping the prompt apart.
+- **Do not drop the vectors of punctuation without measuring.** Without the vector of the prompt's `:`, the mean of this model falls to 0.691.
+
+With the chosen numbers, Sentence Transformers merges at encoding time, and astilbe is not needed to use them:
 
 ```python
 from sentence_transformers.multi_vector_encoder.modules import HierarchicalTokenPooling
@@ -33,26 +35,33 @@ pooling = HierarchicalTokenPooling(pool_factor=2, num_protected_tokens=4)  # hal
 documents = model.encode_document(document_texts, token_pooling=pooling)
 ```
 
-They are the start token and the document prompt (`検索文書: `). The vector of the prompt's `:` works as a common floor under the scores of all documents, and merging it with words of the text breaks that. The arms `ward2`, `ward3` and `ward4` above do not keep it apart, and lose much more with these weights:
+## Fewer bytes per vector
 
-| Mean nDCG@10 of the 11 retrieval tasks, 512 tokens (0.748 with every vector) | half as many vectors | a third as many |
-| --- | ---: | ---: |
-| `HierarchicalTokenPooling`, 4 vectors kept apart | 0.745 | 0.738 |
-| `HierarchicalTokenPooling`, 1 kept apart (its default) | 0.737 | 0.688 |
-| `ward2`, `ward3` | 0.739 | 0.686 |
+`astilbe compress` applies each arm to the document vectors of a store and scores the queries against them by MaxSim. Queries are unchanged, except under PCA.
 
-- **Another model needs its own number**: count the special tokens and the tokens of the prompt at the start of a tokenized document, and measure.
-- **Do not drop the vector of `:`** as punctuation: without it the mean falls to 0.691.
-- [examples/pooling](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/pooling) measures any factor and any number of vectors kept apart on a store. [The steps behind the figures](../reproduce.md#merged-with-the-prompt-kept-apart) has the values of each task.
+```bash
+astilbe compress --set sets/faq --store stores/faq --arms none,int8,binary,pca64 --pca-from stores/train --out out/faq.json
+```
+
+| Arm | What happens to a document's vectors | Bytes, at 128 dimensions |
+| --- | --- | ---: |
+| `none` | nothing | 256 |
+| `int8` | each vector rounded to 127 steps of its largest absolute component (one float16 scale per vector) | 130 |
+| `binary` | the sign of each component, at unit length | 16 |
+| `pcaN` | projected to `N` dimensions fitted on a sample of `--pca-from`'s tokens (queries too) | 2 × `N` |
+
+- Each arm reports nDCG@10, vectors per document and bytes per document. Given a store of `astilbe pool`, it measures both kinds of saving together.
+- `--part NAME` compresses and scores one part of a merged set.
+
+For the published model, int8 vectors cost nothing ([the values](../reproduce.md#test-sets-measured-once)). Sign bits and PCA to 64 dimensions were tried on the development sets with its earlier weights only, and lost more than 0.03 there.
 
 ## In an approximate index
 
-The arms above are scored exactly. [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid) builds a PLAID index with fast-plaid from the same stored vectors, pooled or not, and compares its rankings with exact scoring:
+The values above come from exact scoring. [examples/plaid](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/plaid) builds a PLAID index with fast-plaid from a store, merged or not, and compares its rankings with exact scoring of the same vectors:
 
 | Script | What it does | Environment |
 | --- | --- | --- |
-| `pool.py` | keeps the vectors pooled by `ward2` and `ward3` on disk | astilbe |
 | `index.py` | builds an index with a number of bits per component and ranks every query | fast-plaid |
 | `evaluate.py` | nDCG@10, the difference from exact scoring of the same vectors, the share of the exact top 10 found, the size of the index | astilbe |
 
-With the published model, 4 bits per component kept the mean of exact scoring at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors (`ward2`), at about the same size. [In a PLAID index](../reproduce.md#6-in-a-plaid-index) has the commands and the values.
+With the published model, 4 bits per component kept the mean of exact scoring at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors, at about the same size ([the values](../reproduce.md#6-in-a-plaid-index)).

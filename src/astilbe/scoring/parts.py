@@ -37,8 +37,7 @@ def view(tokens: stores.Tokens, start: int, end: int) -> stores.Tokens:
     return stores.Tokens(
         vectors=tokens.vectors[first:last],
         offsets=tokens.offsets[start : end + 1] - first,
-        token_ids=tokens.token_ids[first:last],
-        spans=tokens.spans[first:last],
+        token_ids=None if tokens.token_ids is None else tokens.token_ids[first:last],
     )
 
 
@@ -48,6 +47,7 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe parts",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("--set", type=Path, required=True)
     parser.add_argument("--part", required=True)

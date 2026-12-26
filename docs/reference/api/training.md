@@ -1,11 +1,15 @@
 # astilbe.training
 
-::: astilbe.training.losses
+## Losses
 
-::: astilbe.training.rows
+::: astilbe.training.losses.MultiVectorContrastiveDistill
 
-::: astilbe.training.saving
+::: astilbe.training.losses.DenseContrastiveDistill
 
-::: astilbe.training.train
+::: astilbe.training.losses.contrastive_and_distill
 
-::: astilbe.training.choose
+## Training rows
+
+::: astilbe.training.rows.Columns
+
+::: astilbe.training.rows.training_rows

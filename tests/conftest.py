@@ -18,9 +18,9 @@ import torch
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
-PROMPTS = {"query": "検索クエリ: ", "document": "検索文書: "}
+PROMPTS = {"query": "query: ", "document": "passage: "}
 WORDS = ["住民票", "健康保険", "粗大ごみ", "窓口", "コンビニ", "申し込み", "交付", "手続き", "市区町村", "収集"]
-CHARACTERS = "".join(dict.fromkeys("".join(WORDS) + "検索クエリ文書はどこで取れますかをの、。:： "))
+CHARACTERS = "".join(dict.fromkeys("".join(WORDS) + "の。: "))
 
 
 def build_tokenizer(out: Path) -> None:
@@ -89,16 +89,17 @@ def write_set(out: Path, seed: int, documents: int = 40, queries: int = 8) -> No
 
 
 def write_rows(out: Path, count: int = 32) -> None:
-    """Training rows in the layout of the training file: a query, a positive, four negatives and scores."""
+    """Training rows under the default column names: a query, a positive, four negatives and a teacher's scores."""
     rng = random.Random(7)
-    rows: dict[str, list[Any]] = {"anc": [], "pos": [], "neg": [], "source": [], "pos_score": [], "neg_scores": []}
+    names = ("query", "positive", "negatives", "source", "positive_score", "negative_scores")
+    rows: dict[str, list[Any]] = {name: [] for name in names}
     for i in range(count):
-        rows["anc"].append(f"{sentence(rng, 2)}{i}")
-        rows["pos"].append(f"{sentence(rng, 4)}{i}")
-        rows["neg"].append([f"{sentence(rng, 3)}{i}n{j}" for j in range(4)])
+        rows["query"].append(f"{sentence(rng, 2)}{i}")
+        rows["positive"].append(f"{sentence(rng, 4)}{i}")
+        rows["negatives"].append([f"{sentence(rng, 3)}{i}n{j}" for j in range(4)])
         rows["source"].append("toy")
-        rows["pos_score"].append(2.0)
-        rows["neg_scores"].append([rng.uniform(-3, 1) for _ in range(4)])
+        rows["positive_score"].append(2.0)
+        rows["negative_scores"].append([rng.uniform(-3, 1) for _ in range(4)])
 
     pq.write_table(pa.table(rows), out)
 
@@ -118,8 +119,8 @@ def tiny(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     torch.manual_seed(0)
     MultiVectorEncoder(str(root / "encoder"), prompts=PROMPTS).save_pretrained(str(root / "multi"))
 
-    write_set(root / "sets" / "dev-ft7", seed=1)
-    write_set(root / "sets" / "dev-jagov", seed=2)
+    write_set(root / "sets" / "dev-a", seed=1)
+    write_set(root / "sets" / "dev-b", seed=2)
     write_rows(root / "train.parquet")
     return {
         "encoder": root / "encoder",

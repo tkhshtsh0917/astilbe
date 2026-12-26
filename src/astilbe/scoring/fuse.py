@@ -3,17 +3,16 @@
     astilbe fuse select --out SELECTED.json SET=SETDIR:SCORES_DIR ...
     astilbe fuse apply --selected SELECTED.json --out RESULT.json SET=SETDIR:SCORES_DIR ...
 
-SCORES_DIR holds ``multi.npy``, ``sparse.npy`` and, optionally, ``dense.npy`` and ``multi-idf.npy``: the
+SCORES_DIR holds ``multi.npy``, ``dense.npy``, ``sparse.npy`` and ``multi-idf.npy``, or some of them: the
 ``(queries, documents)`` matrices of ``astilbe score`` for one set, all in the set's order. ``select`` tries the
-arms that every set has the matrices for: without ``dense.npy``, the two models alone and their sum. ``apply``
-stops when a set lacks a matrix that the selected arms need. The fused score is
-``m + lambda * c + mu * z`` with ``m`` the mean MaxSim, ``c`` the cosine and ``z`` the sparse score over its
-query's best one; the weighted sum and the scaling of ``z`` are this project's choices. ``rrf`` is
-reciprocal rank fusion with k = 60 (Cormack, Clarke and Büttcher, SIGIR 2009) and ``rdr`` the readout of
-Recursive Dense Retrieval (Erker et al., arXiv 2612.18472: each list's top 200 softmaxed at temperature
-0.05, then averaged), both over the three models; they are untuned and recorded only. ``select`` picks each
-arm's weights on the given (development) sets by the mean of their nDCG@10, preferring the smaller weights
-when two choices differ by less than 0.001; ``apply`` scores each set once with the chosen weights. The
+arms that every set has the matrices for, and ``apply`` stops when a set lacks a matrix that the selected arms
+need. The fused score is ``m + lambda * c + mu * z`` with ``m`` the mean MaxSim, ``c`` the cosine and ``z`` the
+sparse score over its query's best one; the weighted sum and the scaling of ``z`` are this project's choices.
+``rrf`` is reciprocal rank fusion with k = 60 (Cormack, Clarke and Büttcher, SIGIR 2009) and ``rdr`` the readout
+of Recursive Dense Retrieval (Erker et al., arXiv 2612.18472: each list's top 200 softmaxed at temperature 0.05,
+then averaged), both over the models that every set has, two at least; they have no weights to choose. ``select``
+picks each arm's weights on the given (development) sets by the mean of their nDCG@10, preferring the smaller
+weights when two choices differ by less than 0.001; ``apply`` scores each set once with the chosen weights. The
 output must not exist.
 """
 
@@ -35,7 +34,9 @@ MUS = [0, 0.1, 0.2, 0.3, 0.5, 1]
 TIE = 0.001
 RRF_K = 60
 RDR_DEPTH, RDR_TEMPERATURE = 200, 0.05
-NEEDS = {
+MODELS = ("multi", "dense", "sparse")
+READOUTS = ("rrf", "rdr")
+NEEDS: dict[str, tuple[str, ...]] = {
     "multi": ("multi",),
     "dense": ("dense",),
     "sparse": ("sparse",),
@@ -44,8 +45,6 @@ NEEDS = {
     "mv+s": ("multi", "sparse"),
     "d+s": ("dense", "sparse"),
     "mv+d+s": ("multi", "dense", "sparse"),
-    "rrf": ("multi", "dense", "sparse"),
-    "rdr": ("multi", "dense", "sparse"),
 }
 
 
@@ -90,12 +89,17 @@ def rdr_readout(matrices: list[np.ndarray]) -> np.ndarray:
     return (fused / len(matrices)).astype(np.float32)
 
 
-def arm_scores(arm: str, matrices: dict[str, np.ndarray], lam: float, mu: float) -> np.ndarray:
-    """The scores of one arm with weights ``lam`` (dense) and ``mu`` (sparse)."""
-    found = {name: matrices[name] for name in NEEDS[arm]}
+def arm_scores(
+    arm: str, matrices: dict[str, np.ndarray], lam: float, mu: float, models: tuple[str, ...] = MODELS
+) -> np.ndarray:
+    """The scores of one arm with weights ``lam`` (dense) and ``mu`` (sparse), or a readout over ``models``."""
+    found = {name: matrices[name] for name in (models if arm in READOUTS else NEEDS[arm])}
     if "sparse" in found:
         found["sparse"] = scaled_sparse(found["sparse"])
-    m, c, z = (found.get(name, np.zeros(0)) for name in ("multi", "dense", "sparse"))
+    if arm in READOUTS:
+        return (rrf if arm == "rrf" else rdr_readout)([found[name] for name in models])
+
+    m, c, z = (found.get(name, np.zeros(0)) for name in MODELS)
     fused = {
         "multi": lambda: m,
         "dense": lambda: c,
@@ -105,8 +109,6 @@ def arm_scores(arm: str, matrices: dict[str, np.ndarray], lam: float, mu: float)
         "mv+s": lambda: m + mu * z,
         "d+s": lambda: c + mu * z,
         "mv+d+s": lambda: m + lam * c + mu * z,
-        "rrf": lambda: rrf([m, c, z]),
-        "rdr": lambda: rdr_readout([m, c, z]),
     }
     return fused[arm]()
 
@@ -118,17 +120,23 @@ def grid(arm: str) -> list[tuple[float, float]]:
     return list(itertools.product(lambdas, mus))
 
 
-def per_set(arm: str, loaded: list[Any], lam: float, mu: float) -> dict[str, float]:
+def per_set(arm: str, loaded: list[Any], lam: float, mu: float, models: tuple[str, ...] = MODELS) -> dict[str, float]:
     """Mean nDCG@10 of each set under one arm and one pair of weights."""
     return {
-        name: float(metrics.ndcg_per_query(arm_scores(arm, matrices, lam, mu), queries, docs, qrels).mean())
+        name: float(metrics.ndcg_per_query(arm_scores(arm, matrices, lam, mu, models), queries, docs, qrels).mean())
         for name, matrices, queries, docs, qrels in loaded
     }
 
 
+def shared_models(loaded: list[Any]) -> tuple[str, ...]:
+    """The models whose scores every set has."""
+    return tuple(name for name in MODELS if all(name in matrices for _, matrices, *_ in loaded))
+
+
 def arms(loaded: list[Any]) -> list[str]:
-    """The arms every set has the matrices for."""
-    return [arm for arm, needed in NEEDS.items() if all(set(needed) <= set(matrices) for _, matrices, *_ in loaded)]
+    """The arms every set has the matrices for; the readouts need two models."""
+    found = [arm for arm, needed in NEEDS.items() if all(set(needed) <= set(matrices) for _, matrices, *_ in loaded)]
+    return found + (list(READOUTS) if len(shared_models(loaded)) > 1 else [])
 
 
 def check_matrices(chosen: dict[str, Any], loaded: list[Any]) -> None:
@@ -137,7 +145,7 @@ def check_matrices(chosen: dict[str, Any], loaded: list[Any]) -> None:
     Raises:
         SystemExit: naming the set and the missing matrices.
     """
-    needed = {name for arm in chosen for name in NEEDS[arm]}
+    needed = {name for arm, value in chosen.items() for name in value.get("models", NEEDS.get(arm, MODELS))}
     for name, matrices, *_ in loaded:
         missing = sorted(needed - set(matrices))
         if missing:
@@ -160,9 +168,10 @@ def select(loaded: list[Any]) -> dict[str, Any]:
     if not tried_arms:
         raise SystemExit("no arm has its matrices in every set: the scores folders need multi.npy or sparse.npy")
 
+    models = shared_models(loaded)
     chosen: dict[str, Any] = {}
     for arm in tried_arms:
-        tried = [(lam, mu, per_set(arm, loaded, lam, mu)) for lam, mu in grid(arm)]
+        tried = [(lam, mu, per_set(arm, loaded, lam, mu, models)) for lam, mu in grid(arm)]
         means = [float(np.mean(list(values.values()))) for _, _, values in tried]
         near = [i for i, value in enumerate(means) if value > max(means) - TIE]
         best = min(near, key=lambda i: (tried[i][0] + tried[i][1], tried[i][0], tried[i][1]))
@@ -173,6 +182,8 @@ def select(loaded: list[Any]) -> dict[str, Any]:
             "sets": tried[best][2],
             "grid": [{"lambda": lam, "mu": mu, "mean": mean} for (lam, mu, _), mean in zip(tried, means, strict=True)],
         }
+        if arm in READOUTS:
+            chosen[arm]["models"] = list(models)
         print(arm, chosen[arm]["lambda"], chosen[arm]["mu"], round(means[best], 4), flush=True)
 
     return chosen
@@ -184,6 +195,7 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe fuse",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("command", choices=["select", "apply"])
     parser.add_argument("--selected", type=Path)
@@ -201,7 +213,10 @@ def main(argv: list[str] | None = None) -> None:
         chosen = json.loads(args.selected.read_text(encoding="utf-8"))
         check_matrices(chosen, loaded)
         result = {
-            arm: {**weights, "sets": per_set(arm, loaded, weights["lambda"], weights["mu"])}
+            arm: {
+                **weights,
+                "sets": per_set(arm, loaded, weights["lambda"], weights["mu"], tuple(weights.get("models", MODELS))),
+            }
             for arm, weights in chosen.items()
         }
         for value in result.values():

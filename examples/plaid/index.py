@@ -4,7 +4,7 @@
         --index SCRATCH/INDEX --out RANKING.json
 
 ``--vectors`` and ``--queries`` are prefixes: PREFIX.vectors.npy ``(tokens, dim)`` and PREFIX.offsets.npy
-``(texts + 1,)``, as ``astilbe encode`` and ``pool.py`` write them. The index is built once with
+``(texts + 1,)``, as ``astilbe encode`` and ``astilbe pool`` write them. The index is built once with
 fast-plaid's defaults (4 k-means iterations, 256 points per centroid, seed 42), except that k-means
 runs without the Triton kernels, whose results vary between runs. It is then searched once per number
 of probed centroids, with up to 8,192 documents scored in full (the default of PyLate). RANKING.json

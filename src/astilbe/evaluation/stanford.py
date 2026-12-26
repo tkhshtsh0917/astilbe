@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe stanford-copy",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)

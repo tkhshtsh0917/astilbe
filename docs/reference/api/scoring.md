@@ -1,31 +1,57 @@
 # astilbe.scoring
 
-::: astilbe.scoring.sets
+## Sets
 
-::: astilbe.scoring.stores
+::: astilbe.scoring.sets.read_set
 
-::: astilbe.scoring.encoders
+::: astilbe.scoring.sets.write_set
 
-::: astilbe.scoring.encode
+## Stores
 
-::: astilbe.scoring.maxsim
+::: astilbe.scoring.stores.Tokens
 
-::: astilbe.scoring.metrics
+::: astilbe.scoring.stores.open_tokens
 
-::: astilbe.scoring.score
+::: astilbe.scoring.stores.load_dense
 
-::: astilbe.scoring.parts
+::: astilbe.scoring.stores.load_sparse
 
-::: astilbe.scoring.check
+::: astilbe.scoring.stores.load_ids
 
-::: astilbe.scoring.fuse
+::: astilbe.scoring.stores.load_settings
 
-::: astilbe.scoring.fusion_summary
+## Scores
 
-::: astilbe.scoring.reduce
+::: astilbe.scoring.maxsim.score_matrix
 
-::: astilbe.scoring.phrases
+::: astilbe.scoring.score.scores_of
 
-::: astilbe.scoring.compress
+::: astilbe.scoring.score.idf
 
-::: astilbe.scoring.compression_summary
+::: astilbe.scoring.score.query_weights
+
+## Metrics
+
+::: astilbe.scoring.metrics.top
+
+::: astilbe.scoring.metrics.ndcg
+
+::: astilbe.scoring.metrics.ndcg_per_query
+
+## Fusion
+
+::: astilbe.scoring.fuse.scaled_sparse
+
+::: astilbe.scoring.fuse.rrf
+
+::: astilbe.scoring.fuse.rdr_readout
+
+## Fewer and smaller vectors
+
+::: astilbe.scoring.pool.merged_documents
+
+::: astilbe.scoring.reduce.int8
+
+::: astilbe.scoring.reduce.binary
+
+::: astilbe.scoring.reduce.pca_basis

@@ -1,6 +1,6 @@
 # Search a large corpus
 
-Exact MaxSim compares the query with every token of every document, which is too slow for a large corpus. The usual answer is two stages: a fast first stage picks some tens or hundreds of candidates, and the multi-vector model ranks only those. This page says which first stage to use with [astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m), how many candidates it needs, and how to do it with Qdrant, OpenSearch and Elasticsearch. The other way, an index over the token vectors themselves, is in [Smaller indexes](compression.md#in-an-approximate-index).
+Exact MaxSim compares the query with every token of every document, which is too slow for a large corpus. The usual answer is two stages: a fast first stage picks some tens or hundreds of candidates, and the multi-vector model ranks only those. This page compares first stages, says how many candidates each needs, and shows how to do it with Qdrant, OpenSearch and Elasticsearch. The numbers were measured with one model, [astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m), on Japanese texts; the scripts work with any multi-vector model. The other way, an index over the token vectors themselves, is in [Smaller indexes](compression.md#in-an-approximate-index).
 
 ## Which first stage
 
@@ -25,7 +25,7 @@ Exact MaxSim compares the query with every token of every document, which is too
 - **Why some means are higher than exact scoring**: a first stage also leaves out documents that astilbe ranks too high. Most of this comes from one task, MultiLongDoc.
 - **Largest fall on one task** at these numbers: 0.113 for BM25 (Mintaka), 0.018 for the dense model (JaCWIR), and at most 0.012 for the others.
 
-[The steps behind the figures](../reproduce.md#7-behind-a-first-stage) has the commands and the values of each task. For English, [Martinico et al.](https://arxiv.org/abs/2601.05200) report a similar number: with a learned sparse first stage, 20 to 50 candidates are enough for ColBERTv2.
+[The case study](../reproduce.md#7-behind-a-first-stage) has the values of each task. For English, [Martinico et al.](https://arxiv.org/abs/2601.05200) report a similar number: with a learned sparse first stage, 20 to 50 candidates are enough for ColBERTv2.
 
 ## Rank the candidates
 
@@ -51,7 +51,7 @@ scores = [score for _, score in hits]
 best = rerank(query_tokens, candidates, document_tokens, scores)
 ```
 
-The score becomes the mean MaxSim plus 0.1 × (the document's muscari score / the best muscari score of the query). That is the fusion of [Fuse with a sparse model](fusion.md), computed for the candidates only. muscari's best document is always one of its candidates, so the division is the same as over the whole corpus. With 50 candidates the mean is 0.7614, against 0.7618 for the fusion over all documents.
+The score becomes the mean MaxSim plus 0.1 × (the document's muscari score / the best muscari score of the query). That is the fusion of [Fuse with other models](fusion.md), computed for the candidates only. muscari's best document is always one of its candidates, so the division is the same as over the whole corpus. With 50 candidates the mean is 0.7614, against 0.7618 for the fusion over all documents.
 
 Use it for texts read at 512 tokens. At 8,192 tokens, adding the score lowers the mean.
 
@@ -84,7 +84,7 @@ These requests were run on JaGovFaqs (22,794 documents). Each engine came within
 | muscari 50, then MaxSim and muscari's score | 0.7609 | 0.7604 | 0.7607 | 0.7607 |
 | BM25 + mean vector 200, then MaxSim | 0.7415 | | 0.7410 | 0.7403 |
 
-[examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/two_stage) has one script per engine. Encode muscari's vectors as [Fuse with a sparse model](fusion.md#with-the-published-models) does, with 64 weights per query and 256 per document.
+[examples/two_stage](https://github.com/tkhshtsh0917/astilbe/tree/main/examples/two_stage) has one script per engine. Encode muscari's vectors as [Fuse with other models](fusion.md#an-example-two-published-models) does, with 64 weights per query and 256 per document.
 
 ### Qdrant
 

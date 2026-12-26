@@ -1,6 +1,29 @@
 # Changelog
 
-Versions follow `MAJOR.MINOR.PATCH`. While the major version is 0, the commands and options may change in any minor version; each release says what changed.
+Versions follow `MAJOR.MINOR.PATCH`. While the major version was 0, the commands and options could change in any minor version. From 1.0.0 the version number says what an upgrade can break: [What stays stable from 1.0](https://tkhshtsh0917.github.io/astilbe/getting-started/upgrade/#what-stays-stable-from-10) defines the public interface.
+
+## Unreleased
+
+A toolkit for any encoder, language and data. Until now the package was the code of one model, with its prompts, columns, lengths and selection sets written into the commands. [Upgrading](https://tkhshtsh0917.github.io/astilbe/getting-started/upgrade/#from-02-to-10) lists every changed name; none is kept as an alias. The published model is unchanged, and so are the values measured on it.
+
+Added:
+
+- `astilbe evaluate`: nDCG@10 of a model, or of stored scores, on any retrieval sets in three JSON Lines files, with the value of each query.
+- `astilbe pool`: a store with fewer vectors per document, merged by Sentence Transformers' token pooling, with the first vectors kept apart. Every command reads it like any other store, so merging and compression can be measured together.
+- `astilbe train`: `--query-prompt`, `--document-prompt`, options for every column, Parquet, JSON Lines and CSV files, any number of negatives, several negative columns, `--max-steps`, the learning rates, the warm-up, the weight of the KL term, the scale of the scores and the lengths of the saved model. The teacher's scores are read only when they are used.
+- `astilbe mteb` runs any MTEB tasks, and on a CPU too; `--benchmark jmteb-lite` names the tasks of JMTEB-lite. `astilbe mteb-summary` takes groups of tasks.
+- `astilbe vectors --sets`, `astilbe sets export --languages`, `astilbe compress --arms pcaN` for any number of dimensions.
+- `astilbe fuse`: reciprocal rank fusion and the readout of Recursive Dense Retrieval over the models that are there, two at least; they needed all three before.
+
+Changed:
+
+- With the settings of the published model given as options, training gives the same losses and the same weights as 0.2.2, bit for bit, on a small random model on a CPU; so do encoding, scoring, fusion and compression.
+- `mteb` is an optional dependency with a range of versions (2.28.9 or later, below 3) instead of one version. The extra `fusion` is now `sparse`.
+
+Removed:
+
+- This project's own pooling: one vector per Japanese phrase (`bunsetsu`, with the `phrases` extra), and Ward clustering in windows of 512 tokens (`ward2` to `ward4`), which lost more than Sentence Transformers' pooling with the prompt kept apart.
+- The commands that applied the rules of past runs: `choose-loss`, `choose-checkpoint`, `scoring-check`, `fusion-summary` and `compression-summary`. The [documentation of 0.2.2](https://github.com/tkhshtsh0917/astilbe/blob/v0.2.2/docs/reproduce.md) has them in place.
 
 ## 0.2.2 (2026-12-25)
 

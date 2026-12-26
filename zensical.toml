@@ -2,7 +2,7 @@
 
 [project]
 site_name = "astilbe"
-site_description = "Training and measurement code for Japanese multi-vector retrieval models, built on Sentence Transformers"
+site_description = "Train, evaluate and compress multi-vector retrieval models with Sentence Transformers"
 site_url = "https://tkhshtsh0917.github.io/astilbe/"
 repo_url = "https://github.com/tkhshtsh0917/astilbe"
 repo_name = "tkhshtsh0917/astilbe"
@@ -14,19 +14,20 @@ nav = [
   { "Home" = "index.md" },
   { "Getting started" = [
     { "Install" = "getting-started/install.md" },
-    { "Use the model" = "getting-started/use-the-model.md" },
+    { "Quickstart" = "getting-started/quickstart.md" },
+    { "Use astilbe-ja-310m" = "getting-started/use-the-model.md" },
+    { "Upgrading" = "getting-started/upgrade.md" },
   ] },
   { "Guides" = [
-    { "Search a large corpus" = "guides/first-stage.md" },
     { "Train a model" = "guides/train.md" },
     { "Evaluate a model" = "guides/evaluate.md" },
-    { "Score from stored vectors" = "guides/stored-vectors.md" },
-    { "Fuse with a sparse model" = "guides/fusion.md" },
+    { "Search a large corpus" = "guides/first-stage.md" },
     { "Smaller indexes" = "guides/compression.md" },
+    { "Fuse with other models" = "guides/fusion.md" },
+    { "Score from stored vectors" = "guides/stored-vectors.md" },
   ] },
-  { "Reproduce" = [
-    { "The steps behind the figures" = "reproduce.md" },
-    { "Where the recipe comes from" = "design/recipe.md" },
+  { "Case study" = [
+    { "astilbe-ja-310m" = "reproduce.md" },
   ] },
   { "Reference" = [
     { "Command line" = "reference/cli.md" },
@@ -38,6 +39,7 @@ nav = [
     ] },
   ] },
   { "About" = [
+    { "Where each part comes from" = "design/sources.md" },
     { "Changelog" = "about/changelog.md" },
     { "Acknowledgements" = "about/acknowledgements.md" },
   ] },

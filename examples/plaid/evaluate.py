@@ -1,11 +1,11 @@
-"""nDCG@10 of exact scoring and of the PLAID rankings on one set.
+"""nDCG@10 of the PLAID rankings of one store against exact scoring of the same vectors.
 
-    python evaluate.py --set SET --store STORE --pooled POOLED --rankings DIR --out RESULT.json
+    python evaluate.py --set SET --store STORE --out RESULT.json RANKING.json [RANKING.json ...]
 
-Exact scoring is done here for the vectors as stored and pooled to a half and a third. DIR holds the ARM.json
-files of ``index.py`` (none-4bit, none-2bit, ward2-4bit, ward3-4bit). Each gives nDCG@10, the difference from
-exact scoring of the same vectors, the share of the exact top 10 found, the size of the index and its size
-against float16 vectors that are not pooled. RESULT.json must not exist. Runs in the environment of astilbe.
+The RANKING.json files are those of ``index.py`` for the documents of STORE, which may be a store of merged vectors
+(``astilbe pool``). Each gives, per number of probed centroids, nDCG@10, the difference from exact scoring, the share
+of the exact top 10 found, the size of the index per document and its size against the same vectors in float16.
+RESULT.json must not exist. Runs in the environment of astilbe.
 """
 
 from __future__ import annotations
@@ -20,27 +20,23 @@ import numpy as np
 from astilbe.scoring import maxsim, metrics, stores
 from astilbe.scoring.sets import read_set
 
-ARMS = ("none", "ward2", "ward3")
-FLOAT16_BYTES = 256
 
-
-def pooled_tokens(prefix: Path) -> stores.Tokens:
-    """Pooled documents as ``pool.py`` wrote them."""
-    vectors = np.load(f"{prefix}.vectors.npy", mmap_mode="r")
-    return stores.Tokens(vectors, np.load(f"{prefix}.offsets.npy"), np.zeros(0, np.int32), np.zeros((0, 2), np.int32))
+def shares(rows: list[list[int]], best: np.ndarray) -> float:
+    """Mean share of each query's exact best documents found in the first ten of a ranking."""
+    pairs = zip(rows, best.tolist(), strict=True)
+    return float(np.mean([len(set(row[:10]) & set(want)) / len(want) for row, want in pairs]))
 
 
 def main() -> None:
     """Scores exactly and evaluates every ranking."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("--set", "--store", "--pooled", "--rankings", "--out"):
-        parser.add_argument(name, type=Path, required=True)
+    parser.add_argument("--set", type=Path, required=True)
+    parser.add_argument("--store", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("rankings", type=Path, nargs="+")
     args = parser.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
-    paths = sorted(args.rankings.glob("*.json"))
-    if not paths:
-        raise SystemExit(f"{args.rankings} has no rankings (ARM.json files of index.py)")
 
     corpus, texts, qrels = read_set(args.set)
     doc_ids, query_ids = list(corpus), list(texts)
@@ -52,35 +48,26 @@ def main() -> None:
         pairs = zip(rows, query_ids, strict=True)
         return float(np.mean([metrics.ndcg([doc_ids[i] for i in row[:10]], qrels[query]) for row, query in pairs]))
 
-    queries = stores.open_tokens(args.store, "queries")
-    exact: dict[str, dict[str, Any]] = {}
-    best: dict[str, np.ndarray] = {}
-    for arm in ARMS:
-        documents = stores.open_tokens(args.store, "documents") if arm == "none" else pooled_tokens(args.pooled / arm)
-        best[arm] = metrics.top(maxsim.score_matrix(queries, documents), 10)
-        exact[arm] = {"ndcg@10": value(best[arm].tolist()), "vectors": int(documents.offsets[-1])}
-        print(f"exact {arm}: {exact[arm]['ndcg@10']:.5f}", flush=True)
+    documents = stores.open_tokens(args.store, "documents")
+    vectors, dim = documents.vectors.shape
+    best = metrics.top(maxsim.score_matrix(stores.open_tokens(args.store, "queries"), documents), 10)
+    exact = value(best.tolist())
+    print(f"exact: {exact:.5f}", flush=True)
 
     plaid: dict[str, dict[str, Any]] = {}
-    for path in paths:
+    for path in args.rankings:
         record = json.loads(path.read_text(encoding="utf-8"))
-        arm = path.stem.split("-")[0]
-        if arm not in ARMS:
-            raise SystemExit(f"{path}: the name does not start with one of {', '.join(ARMS)}")
-        if (record["documents"], record["vectors"]) != (len(doc_ids), exact[arm]["vectors"]):
-            raise SystemExit(f"{path}: the index holds other vectors than {arm}")
-        for probes, rows in record.pop("rankings").items():
+        if (record["documents"], record["vectors"]) != (len(doc_ids), vectors):
+            raise SystemExit(f"{path}: the index holds other vectors than {args.store}")
+        for probes, rows in record["rankings"].items():
             found = value(rows)
-            shared = [
-                len(set(row[:10]) & set(want)) / len(want) for row, want in zip(rows, best[arm].tolist(), strict=True)
-            ]
             result = {
                 "ndcg@10": found,
-                "against_exact": found - exact[arm]["ndcg@10"],
-                "exact_top10_found": float(np.mean(shared)),
+                "against_exact": found - exact,
+                "exact_top10_found": shares(rows, best),
                 "shortest_ranking": min(len(row) for row in rows),
                 "bytes_per_document": record["bytes"] / len(doc_ids),
-                "size_of_float16": record["bytes"] / (exact["none"]["vectors"] * FLOAT16_BYTES),
+                "size_of_float16": record["bytes"] / (vectors * dim * 2),
                 **{key: record[key] for key in ("nbits", "build_seconds")},
             }
             plaid[f"{path.stem}-probe{probes}"] = result

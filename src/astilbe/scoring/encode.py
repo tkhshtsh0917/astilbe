@@ -1,7 +1,7 @@
 """Encode one set with one model and keep the vectors on disk.
 
-    astilbe encode --kind multi --model DIR --set SETS/dev-ft7 --length 512 --query-length 256 --out STORE
-    astilbe encode --kind sparse --model NAME --set SETS/dev-ft7 --length 512 \\
+    astilbe encode --kind multi --model DIR --set SETS/dev --length 512 --query-length 256 --out STORE
+    astilbe encode --kind sparse --model NAME --set SETS/dev --length 512 \\
         --query-dims 64 --document-dims 256 --out STORE
 
 The set is a directory as ``astilbe sets`` writes it. Documents are cut at ``--length`` tokens. A store given
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -45,24 +44,24 @@ def batch_for(model: Any, texts: list[str], side: str, args: argparse.Namespace)
 
 
 def write_multi(model: Any, texts: list[str], side: str, out: Path, args: argparse.Namespace) -> int:
-    """Token vectors, token ids and spans of one side; returns the number of vectors.
+    """Token vectors and token ids of one side; returns the number of vectors.
 
     Raises:
         ValueError: when the model keeps a different number of vectors than the tokenizer gives tokens.
     """
-    lengths = [len(ids) for piece in chunks(texts) for ids in encoders.token_info(model, piece, side)[0]]
+    lengths = [len(ids) for piece in chunks(texts) for ids in encoders.token_ids(model, piece, side)]
     store = stores.new_tokens(out, side, lengths, model.get_embedding_dimension(), args.precision)
+    assert store.token_ids is not None  # new_tokens makes them unless told not to
     position = 0
     for piece in chunks(texts):
-        token_ids, spans = encoders.token_info(model, piece, side)
+        token_ids = encoders.token_ids(model, piece, side)
         vectors = encoders.encode_multi(model, piece, side, batch_for(model, piece, side, args))
-        for ids, span, vector in zip(token_ids, spans, vectors, strict=True):
+        for ids, vector in zip(token_ids, vectors, strict=True):
             if len(vector) != len(ids):
                 raise ValueError(f"{len(vector)} vectors for {len(ids)} tokens")
             end = position + len(ids)
             store.vectors[position:end] = vector
             store.token_ids[position:end] = ids
-            store.spans[position:end] = span
             position = end
 
     return position
@@ -97,13 +96,11 @@ def link_documents(source: Path, out: Path, doc_ids: list[str], digest: str, set
         ValueError: when ``source`` holds other documents or was made with another model or length.
     """
     ids, _, source_digest = stores.load_ids(source)
-    source_settings = json.loads((source / "settings.json").read_text(encoding="utf-8"))["model"]
+    source_settings = stores.load_settings(source)["model"]
     if ids != doc_ids or source_digest != digest or source_settings != settings:
         raise ValueError(f"{source} does not hold the same documents under the same settings")
 
-    out.mkdir(parents=True)
-    for path in source.glob("documents.*"):
-        os.symlink(path.resolve(), out / path.name)
+    stores.link_side(source, out, "documents")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -112,6 +109,7 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe encode",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("--kind", choices=encoders.KINDS, required=True)
     parser.add_argument("--model", required=True)
@@ -152,7 +150,7 @@ def main(argv: list[str] | None = None) -> None:
         "stored": counts,
         "seconds": round(time.time() - start),
     }
-    (args.out / "settings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    stores.save_settings(args.out, record)
     print(json.dumps(record, ensure_ascii=False), flush=True)
 
 

@@ -1,92 +1,79 @@
-"""Documents with fewer, smaller or coarser vectors, scored by MaxSim without training.
+"""Smaller document vectors, scored by MaxSim without training.
 
-    astilbe compress --set SETS/dev-ft7 --store STORE [--part mldr] --pca-from TRAIN_STORE --out RESULT.json
+    astilbe compress --set SETS/dev --store STORE [--part NAME] --pca-from TRAIN_STORE --out RESULT.json
 
-Arms (documents only; queries unchanged except under PCA): Ward pooling of tokens by a factor of 2, 3 or
-4 within windows of 512 tokens (our own implementation; Ward over whole documents of thousands of tokens
-is too slow), bunsetsu-like pooling (``astilbe.scoring.phrases``), PCA to 64 dimensions fitted on a sample
-of the training store's tokens (both sides projected), int8 with one scale per vector, and the sign of
-each component. Each arm reports nDCG@10, vectors and bytes per document. Pooled documents are written
-one arm at a time to a scratch directory next to the output and removed after scoring. ``--part``
-restricts a merged set to one part (``astilbe.scoring.parts``). RESULT.json must not exist.
+Arms (documents only; queries unchanged except under PCA): ``none``; ``int8`` with one scale per vector; ``binary``,
+the sign of each component; ``pcaN``, a projection to N dimensions fitted on a sample of the tokens of
+``--pca-from`` (both sides projected). Each arm reports nDCG@10, vectors and bytes per document, counting
+float16 for an uncompressed component. To make fewer vectors instead, see ``astilbe pool``: it writes a store,
+which this command reads like any other. ``--part`` restricts a merged set to one part
+(``astilbe.scoring.parts``). RESULT.json must not exist.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import tempfile
-from collections.abc import Callable, Iterable, Iterator
-from functools import partial
-from multiprocessing import Pool
+import re
 from pathlib import Path
 
 import numpy as np
 
-from astilbe.scoring import maxsim, metrics, parts, phrases, stores
-from astilbe.scoring.reduce import binary, int8, pca_basis, unit, ward
-from astilbe.scoring.sets import read_set
+from astilbe.scoring import maxsim, metrics, parts, stores
+from astilbe.scoring.reduce import binary, int8, pca_basis, unit
+from astilbe.scoring.sets import Qrels, read_set
 
-FACTORS = (2, 3, 4)
-BYTES = {
-    "none": 256,
-    "int8": 130,
-    "binary": 16,
-    "pca64": 128,
-    "bunsetsu": 256,
-    "ward2": 256,
-    "ward3": 256,
-    "ward4": 256,
-}
+PCA = re.compile(r"pca(\d+)")
 
 
-def pooled_store(pooled: Iterable[np.ndarray], directory: Path, dim: int, dtype: np.dtype) -> stores.Tokens:
-    """The pooled documents streamed to a file in ``directory`` (in ``dtype``), memory-mapped for scoring."""
-    path, lengths = directory / "vectors.bin", []
-    with path.open("wb") as handle:
-        for vectors in pooled:
-            handle.write(np.ascontiguousarray(vectors, dtype=dtype).tobytes())
-            lengths.append(len(vectors))
-    total = int(sum(lengths))
-    offsets = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
-    vectors_map = np.memmap(path, dtype=dtype, mode="r", shape=(total, dim))
-    return stores.Tokens(vectors_map, offsets, np.zeros(0, np.int32), np.zeros((0, 2), np.int32))
+def bytes_per_vector(arm: str, dim: int) -> float:
+    """Size of one stored vector of ``dim`` components under an arm.
+
+    Raises:
+        ValueError: for an unknown arm.
+    """
+    if found := PCA.fullmatch(arm):
+        return 2 * int(found[1])
+    sizes = {"none": 2 * dim, "int8": dim + 2, "binary": dim / 8}
+    if arm not in sizes:
+        raise ValueError(f"unknown arm {arm!r}: none, int8, binary or pcaN")
+
+    return sizes[arm]
 
 
-def pooled_arms(documents: stores.Tokens, texts: list[str]) -> dict[str, Callable[[], Iterator[np.ndarray]]]:
-    """The pooling arms, each yielding its documents' vectors in order when called."""
+def arm_scores(arm: str, queries: stores.Tokens, documents: stores.Tokens, pca_from: Path | None) -> np.ndarray:
+    """The score matrix with the documents (and under PCA the queries) reduced by one arm.
 
-    def text(i: int) -> np.ndarray:
-        """The prompted text of document ``i``."""
-        return np.asarray(documents.text(i), dtype=np.float32)
+    Raises:
+        ValueError: for a PCA arm without a store to fit it on.
+    """
+    found = PCA.fullmatch(arm)
+    if not found:
+        return maxsim.score_matrix(queries, documents, transform={"none": None, "int8": int8, "binary": binary}[arm])
+    if pca_from is None:
+        raise ValueError(f"{arm} needs --pca-from")
 
-    def bunsetsu() -> Iterator[np.ndarray]:
-        """Documents pooled by phrase groups, in order."""
-        for i in range(len(documents)):
-            spans = np.asarray(documents.spans[documents.offsets[i] : documents.offsets[i + 1]])
-            yield phrases.pooled(text(i), phrases.token_groups(texts[i], spans))
-
-    def by_ward(factor: int) -> Iterator[np.ndarray]:
-        """Documents pooled by Ward clustering at ``factor``, in order, computed in parallel."""
-        with Pool() as pool:
-            yield from pool.imap(partial(ward, factor=factor), (text(i) for i in range(len(documents))), chunksize=16)
-
-    arms: dict[str, Callable[[], Iterator[np.ndarray]]] = {"bunsetsu": bunsetsu}
-    arms.update({f"ward{factor}": partial(by_ward, factor) for factor in FACTORS})
-    return arms
+    basis = pca_basis(pca_from, int(found[1]))
+    projected = unit(np.asarray(queries.vectors, dtype=np.float64) @ basis.T).astype(queries.vectors.dtype)
+    arm_queries = stores.Tokens(projected, queries.offsets)
+    return maxsim.score_matrix(arm_queries, documents, transform=lambda v: unit(v.astype(np.float64) @ basis.T))
 
 
-def measure(
-    scores: np.ndarray, query_ids: list[str], doc_ids: list[str], qrels: object, vectors: float, name: str
-) -> dict[str, float]:
-    """nDCG@10 and the size of an arm."""
-    found = {
-        "ndcg@10": float(metrics.ndcg_per_query(scores, query_ids, doc_ids, qrels).mean()),  # type: ignore[arg-type]
-        "vectors_per_document": vectors,
-        "bytes_per_document": vectors * BYTES[name],
-    }
-    print(name, {key: round(value, 4) for key, value in found.items()}, flush=True)
-    return found
+def restricted(
+    store: Path, doc_ids: list[str], query_ids: list[str], part: str | None
+) -> tuple[stores.Tokens, stores.Tokens, list[str], list[str]]:
+    """Documents and queries of a store with their ids, cut to one part of a merged set when asked."""
+    documents, queries = stores.open_tokens(store, "documents"), stores.open_tokens(store, "queries")
+    if part is None:
+        return documents, queries, doc_ids, query_ids
+
+    (d0, d1), (q0, q1) = parts.span(doc_ids, part), parts.span(query_ids, part)
+    return parts.view(documents, d0, d1), parts.view(queries, q0, q1), doc_ids[d0:d1], query_ids[q0:q1]
+
+
+def measure(scores: np.ndarray, query_ids: list[str], doc_ids: list[str], qrels: Qrels) -> float:
+    """Mean nDCG@10."""
+    return float(metrics.ndcg_per_query(scores, query_ids, doc_ids, qrels).mean())
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -95,64 +82,35 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe compress",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     parser.add_argument("--set", type=Path, required=True)
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--part")
-    parser.add_argument("--pca-from", type=Path)
-    parser.add_argument("--arms", default="none,int8,binary,pca64,bunsetsu,ward2,ward3,ward4")
+    parser.add_argument("--pca-from", type=Path, help="store whose document tokens the PCA is fitted on")
+    parser.add_argument("--arms", default="none,int8,binary", help="comma-separated: none, int8, binary, pcaN")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.out.exists():
         raise SystemExit(f"{args.out} exists")
-    args.out.parent.mkdir(parents=True, exist_ok=True)
 
     corpus, query_texts, qrels = read_set(args.set)
-    doc_ids, query_ids = list(corpus), list(query_texts)
-    documents, queries = stores.open_tokens(args.store, "documents"), stores.open_tokens(args.store, "queries")
-    if args.part:
-        (d0, d1), (q0, q1) = parts.span(doc_ids, args.part), parts.span(query_ids, args.part)
-        documents, queries = parts.view(documents, d0, d1), parts.view(queries, q0, q1)
-        doc_ids, query_ids = doc_ids[d0:d1], query_ids[q0:q1]
-    prompt = (
-        json.loads((args.store / "settings.json").read_text(encoding="utf-8"))["model"]["prompts"].get("document") or ""
-    )
-    length = float(documents.lengths().mean())
+    documents, queries, doc_ids, query_ids = restricted(args.store, list(corpus), list(query_texts), args.part)
+    dim, length = documents.vectors.shape[1], float(documents.lengths().mean())
+    try:
+        sizes = {arm: bytes_per_vector(arm, dim) for arm in args.arms.split(",")}
+        if args.pca_from is None and any(PCA.fullmatch(arm) for arm in sizes):
+            raise ValueError("a pcaN arm needs --pca-from")
+    except ValueError as wrong:
+        parser.error(str(wrong))
 
-    chosen = set(args.arms.split(","))
     result = {}
-    for name, transform in {"none": None, "int8": int8, "binary": binary}.items():
-        if name not in chosen:
-            continue
-        result[name] = measure(
-            maxsim.score_matrix(queries, documents, transform=transform),
-            query_ids,
-            doc_ids,
-            qrels,
-            length,
-            name,
-        )
-    if args.pca_from and "pca64" in chosen:
-        basis = pca_basis(args.pca_from)
-        projected = unit(np.asarray(queries.vectors, dtype=np.float64) @ basis.T).astype(queries.vectors.dtype)
-        arm_queries = stores.Tokens(projected, queries.offsets, queries.token_ids, queries.spans)
-        scores = maxsim.score_matrix(arm_queries, documents, transform=lambda v: unit(v.astype(np.float64) @ basis.T))
-        result["pca64"] = measure(scores, query_ids, doc_ids, qrels, length, "pca64")
+    for arm, size in sizes.items():
+        value = measure(arm_scores(arm, queries, documents, args.pca_from), query_ids, doc_ids, qrels)
+        result[arm] = {"ndcg@10": value, "vectors_per_document": length, "bytes_per_document": length * size}
+        print(arm, {key: round(number, 4) for key, number in result[arm].items()}, flush=True)
 
-    for name, make in pooled_arms(documents, [prompt + corpus[key] for key in doc_ids]).items():
-        if name not in chosen:
-            continue
-        with tempfile.TemporaryDirectory(dir=args.out.parent) as scratch:
-            store = pooled_store(make(), Path(scratch), documents.vectors.shape[1], documents.vectors.dtype)
-            result[name] = measure(
-                maxsim.score_matrix(queries, store),
-                query_ids,
-                doc_ids,
-                qrels,
-                float(store.lengths().mean()),
-                name,
-            )
-            del store
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
 
 

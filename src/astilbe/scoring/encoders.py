@@ -2,7 +2,7 @@
 
 ``multi`` is a Sentence Transformers ``MultiVectorEncoder``, ``dense`` a ``SentenceTransformer`` and
 ``sparse`` a ``SparseEncoder`` loaded by muscari's ``load_model`` (no ``trust_remote_code``). Lengths are
-set as ``astilbe jmteb`` sets them, so the stored vectors are the ones MTEB scored.
+set as ``astilbe mteb`` sets them, so the stored vectors are the ones MTEB scores.
 """
 
 from __future__ import annotations
@@ -14,12 +14,9 @@ import scipy.sparse as sp
 import torch
 from sentence_transformers import MultiVectorEncoder, SentenceTransformer
 
+from astilbe.device import device_name
+
 KINDS = ("multi", "dense", "sparse")
-
-
-def device_name() -> str:
-    """``cuda`` when there is a GPU."""
-    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def load(kind: str, name: str, length: int, query_length: int | None) -> tuple[Any, dict[str, Any]]:
@@ -53,8 +50,8 @@ def load(kind: str, name: str, length: int, query_length: int | None) -> tuple[A
     return model, {"kind": kind, "model": name, "prompts": dict(model.prompts), **lengths}
 
 
-def token_info(model: Any, texts: list[str], side: str) -> tuple[list[list[int]], list[list[tuple[int, int]]]]:
-    """Token ids and character spans of the prompted texts, cut as the multi-vector model cuts them."""
+def token_ids(model: Any, texts: list[str], side: str) -> list[list[int]]:
+    """Token ids of the prompted texts, cut as the multi-vector model cuts them."""
     backbone: Any = model[0]
     is_query = side == "queries"
     prompt = model.prompts.get("query" if is_query else "document") or ""
@@ -62,9 +59,9 @@ def token_info(model: Any, texts: list[str], side: str) -> tuple[list[list[int]]
         [prompt + text for text in texts],
         truncation=True,
         max_length=backbone.query_length if is_query else backbone.document_length,
-        return_offsets_mapping=True,
     )
-    return encoded["input_ids"], encoded["offset_mapping"]
+    ids: list[list[int]] = encoded["input_ids"]
+    return ids
 
 
 def encode_multi(model: Any, texts: list[str], side: str, batch_size: int) -> list[np.ndarray]:

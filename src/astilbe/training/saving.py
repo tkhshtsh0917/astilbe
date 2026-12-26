@@ -1,4 +1,4 @@
-"""Saving a model during and after training, with the lengths it is evaluated at."""
+"""Saving a model during and after training, and ending a run early."""
 
 from __future__ import annotations
 
@@ -7,37 +7,40 @@ from pathlib import Path
 from sentence_transformers import MultiVectorEncoder, SentenceTransformer
 from transformers import TrainerCallback
 
-EVAL_LENGTHS = {"query_length": 256, "document_length": 512}
 Encoder = MultiVectorEncoder | SentenceTransformer
+Lengths = dict[str, int]
 
 
-def save(model: Encoder, path: Path) -> None:
-    """Saves ``model`` with the evaluation lengths of a multi-vector model, restoring the training ones."""
+def save(model: Encoder, path: Path, lengths: Lengths | None = None) -> None:
+    """Saves ``model`` with ``lengths`` as its own: attributes of its transformer and their values.
+
+    The lengths the model has now are restored afterwards, so that training goes on as before.
+    """
+    lengths = lengths or {}
     backbone = model[0]
-    before = {name: getattr(backbone, name, None) for name in EVAL_LENGTHS}
-    if isinstance(model, MultiVectorEncoder):
-        for name, value in EVAL_LENGTHS.items():
-            setattr(backbone, name, value)
+    before = {name: getattr(backbone, name, None) for name in lengths}
+    for name, value in lengths.items():
+        setattr(backbone, name, value)
 
     model.save_pretrained(str(path))
-    if isinstance(model, MultiVectorEncoder):
-        for name, old in before.items():
-            setattr(backbone, name, old)
+    for name, old in before.items():
+        setattr(backbone, name, old)
 
 
 class SaveAtSteps(TrainerCallback):
     """Saves the model under ``out/step-N`` when the global step is one of ``steps``."""
 
-    def __init__(self, model: Encoder, out: Path, steps: set[int]) -> None:
+    def __init__(self, model: Encoder, out: Path, steps: set[int], lengths: Lengths | None = None) -> None:
         """Keeps what the callback needs."""
         self.model = model
         self.out = out
         self.steps = steps
+        self.lengths = lengths
 
     def on_step_end(self, args, state, control, **kwargs):  # type: ignore[no-untyped-def]
         """Saves at the listed steps."""
         if state.global_step in self.steps:
-            save(self.model, self.out / f"step-{state.global_step}")
+            save(self.model, self.out / f"step-{state.global_step}", self.lengths)
         return control
 
 

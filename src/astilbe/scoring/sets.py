@@ -1,22 +1,25 @@
 """Retrieval sets as directories of corpus.jsonl, queries.jsonl and qrels.jsonl.
 
-    astilbe sets export --task MultiLongDocRetrieval --split dev --out SETS/mldr-dev
-    astilbe sets merge --out SETS/dev-mixed dev-ft7=SETS/dev-ft7 dev-jagov=SETS/dev-jagov mldr=SETS/mldr-dev
-    astilbe sets documents --parquet TRAIN.parquet --count 150000 --seed 42 --out SETS/train-docs
+    astilbe sets export --task SciFact --split test --out SETS/scifact
+    astilbe sets merge --out SETS/both faq=SETS/faq wiki=SETS/wiki
+    astilbe sets documents --data-files TRAIN.parquet --columns positive negatives --count 150000 --out SETS/train
 
-``export`` writes one split of a Japanese MTEB retrieval task in the layout of muscari's selection
-sets, so every tool reads one format. ``merge`` joins several sets into one corpus: ids get the name
-of their set as a prefix, and a query stays relevant only to the documents of its own set. The output
-directory must not exist. ``documents`` writes a corpus without queries: distinct positive and negative
-texts of the training parquet, shuffled with the seed, the first ``count`` of them.
+``export`` writes one split of an MTEB retrieval task, restricted to ``--languages`` when it has several, so that
+every command reads one format. ``merge`` joins several sets into one corpus: ids get the name of their set as a
+prefix, and a query stays relevant only to the documents of its own set. ``documents`` writes a corpus without
+queries: the distinct texts of the named columns of a training file (a column may hold a list of texts), shuffled
+with the seed, the first ``count`` of them. The output directory must not exist.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
 from pathlib import Path
 from typing import Any
+
+from astilbe.data import read_columns
 
 Qrels = dict[str, dict[str, int]]
 
@@ -66,18 +69,20 @@ def write_set(directory: Path, corpus: list[dict[str, str]], queries: dict[str, 
     (directory / "qrels.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def task_split(name: str, split: str) -> tuple[list[dict[str, str]], dict[str, str], Qrels]:
-    """Corpus rows, queries and qrels of one split of a Japanese MTEB retrieval task.
+def task_split(
+    name: str, split: str, languages: list[str] | None
+) -> tuple[list[dict[str, str]], dict[str, str], Qrels]:
+    """Corpus rows, queries and qrels of one split of an MTEB retrieval task.
 
     Raises:
-        ValueError: when the task has more or fewer than one Japanese subset.
+        ValueError: when the task has more than one subset in the languages asked for.
     """
-    import mteb  # only needed here, and not installed where the tools are tested
+    import mteb  # the ``eval`` extra; only needed here
 
-    task: Any = mteb.get_tasks(tasks=[name], languages=["jpn"])[0]
+    task: Any = mteb.get_tasks(tasks=[name], languages=languages)[0]
     task.load_data()
     if len(task.dataset) != 1:
-        raise ValueError(f"{name} has the subsets {list(task.dataset)}, expected one")
+        raise ValueError(f"{name} has the subsets {list(task.dataset)}: name one language with --languages")
     data = next(iter(task.dataset.values()))[split]
 
     corpus = [
@@ -91,18 +96,15 @@ def task_split(name: str, split: str) -> tuple[list[dict[str, str]], dict[str, s
     return corpus, queries, qrels
 
 
-def training_documents(parquet: Path, count: int, seed: int) -> list[dict[str, str]]:
-    """``count`` distinct documents of the training parquet (positives and negatives), in a seeded order.
+def training_documents(files: list[Path], columns: list[str], count: int, seed: int) -> list[dict[str, str]]:
+    """``count`` distinct texts of the named columns of training files, in a seeded order.
 
     Raises:
-        ValueError: when the parquet has fewer distinct documents than ``count``.
+        ValueError: when the files have fewer distinct texts than ``count``.
     """
-    import random
-
-    import pyarrow.parquet as pq
-
-    table = pq.read_table(parquet, columns=["pos", "neg"]).to_pydict()
-    texts = sorted({*table["pos"], *(text for negatives in table["neg"] for text in negatives)})
+    table = read_columns(files, columns)
+    cells = (cell for column in columns for cell in table[column])
+    texts = sorted({text for cell in cells for text in ([cell] if isinstance(cell, str) else cell)})
     if len(texts) < count:
         raise ValueError(f"{len(texts)} distinct documents, {count} asked for")
     random.Random(seed).shuffle(texts)
@@ -130,17 +132,20 @@ def main(argv: list[str] | None = None) -> None:
         prog="astilbe sets",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    export = commands.add_parser("export")
+    export = commands.add_parser("export", allow_abbrev=False)
     export.add_argument("--task", required=True)
     export.add_argument("--split", required=True)
+    export.add_argument("--languages", nargs="+", help="restrict a task with several languages, for example jpn")
     export.add_argument("--out", type=Path, required=True)
-    merge = commands.add_parser("merge")
+    merge = commands.add_parser("merge", allow_abbrev=False)
     merge.add_argument("--out", type=Path, required=True)
     merge.add_argument("parts", nargs="+", help="NAME=DIRECTORY")
-    documents = commands.add_parser("documents")
-    documents.add_argument("--parquet", type=Path, required=True)
+    documents = commands.add_parser("documents", allow_abbrev=False)
+    documents.add_argument("--data-files", type=Path, nargs="+", required=True, help=".parquet, .jsonl or .csv files")
+    documents.add_argument("--columns", nargs="+", required=True, help="columns with a text or a list of texts")
     documents.add_argument("--count", type=int, required=True)
     documents.add_argument("--seed", type=int, default=42)
     documents.add_argument("--out", type=Path, required=True)
@@ -149,9 +154,10 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(f"{args.out} exists")
 
     if args.command == "export":
-        corpus, queries, qrels = task_split(args.task, args.split)
+        corpus, queries, qrels = task_split(args.task, args.split, args.languages)
     elif args.command == "documents":
-        corpus, queries, qrels = training_documents(args.parquet, args.count, args.seed), {}, {}
+        corpus = training_documents(args.data_files, args.columns, args.count, args.seed)
+        queries, qrels = {}, {}
     else:
         corpus, queries, qrels = merged({part.split("=", 1)[0]: Path(part.split("=", 1)[1]) for part in args.parts})
     write_set(args.out, corpus, queries, qrels)

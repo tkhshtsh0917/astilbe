@@ -8,6 +8,8 @@ from typing import Any
 import sentence_transformers
 import torch
 
+from astilbe.device import device_name
+
 
 def load_multi(
     name: str,
@@ -18,7 +20,7 @@ def load_multi(
 ) -> tuple[Any, dict[str, Any]]:
     """A MultiVectorEncoder in float32 reading documents up to ``length`` tokens, and the settings it uses.
 
-    The length is set both ways: a model saved with 512 is read at 8,192 for the long sets, and a model that
+    The length is set both ways: a model saved with 512 is read at 8,192 for long documents, and a model that
     loads one token short of the length (8,191 for 8,192) keeps its own limit. With ``cut_only`` a model's
     own shorter document length is kept (JaColBERTv2.5 reads documents at 300). A model whose own code changes
     the architecture (LFM2.5-ColBERT makes LFM2 bidirectional) is read wrongly without ``trust_remote_code``,
@@ -27,7 +29,7 @@ def load_multi(
     model = sentence_transformers.MultiVectorEncoder(
         name,
         revision=revision,
-        device="cuda",
+        device=device_name(),
         trust_remote_code=trust_remote_code,
         model_kwargs={"dtype": torch.float32},
     )
@@ -61,10 +63,11 @@ def load_dense(name: str, revision: str | None, length: int) -> tuple[Any, dict[
     import mteb  # the ``eval`` extra; imported here so that the multi-vector path does not need it
 
     wrapper: Any  # a Sentence Transformers wrapper of MTEB either way
+    options: dict[str, Any] = {"device": device_name(), "model_kwargs": {"dtype": torch.float32}}
     if Path(name).is_dir():
-        wrapper = mteb.SentenceTransformerEncoderWrapper(name, device="cuda", model_kwargs={"dtype": torch.float32})
+        wrapper = mteb.SentenceTransformerEncoderWrapper(name, **options)
     else:
-        wrapper = mteb.get_model(name, revision=revision, device="cuda", model_kwargs={"dtype": torch.float32})
+        wrapper = mteb.get_model(name, revision=revision, **options)
     wrapper.model.max_seq_length = length
     settings = {"max_seq_length": wrapper.model.max_seq_length, "prompts": getattr(wrapper, "model_prompts", None)}
 
