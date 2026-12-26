@@ -34,9 +34,9 @@ Removed:
 
 The weights and the package code are those of 0.2.0. This release says how to search a large corpus with the model.
 
-- [Search a large corpus](docs/guides/first-stage.md): which first stage to put in front of the model and how many candidates it needs, measured on the 11 retrieval tasks at 512 tokens. With 50 candidates from muscari-ja-310m-sae and its score added, the mean is 0.761, against 0.748 for exact scoring with astilbe alone. BM25 alone is not enough even with 1,000 candidates; joined with a mean vector per document, it is with 200.
+- [Search a large corpus](https://tkhshtsh0917.github.io/astilbe/guides/first-stage/): which first stage to put in front of the model and how many candidates it needs, measured on the 11 retrieval tasks at 512 tokens. With 50 candidates from muscari-ja-310m-sae and its score added, the mean is 0.761, against 0.748 for exact scoring with astilbe alone. BM25 alone is not enough even with 1,000 candidates; joined with a mean vector per document, it is with 200.
 - `examples/two_stage`: ranks the candidates of a first stage in Qdrant, OpenSearch and Elasticsearch or without an engine, and measures the numbers above.
-- [Fuse with a sparse model](docs/guides/fusion.md): the sparse score can be scaled over the candidates when the sparse model picks them.
+- [Fuse with a sparse model](https://tkhshtsh0917.github.io/astilbe/guides/fusion/): the sparse score can be scaled over the candidates when the sparse model picks them.
 
 ## 0.2.1 (2026-12-24)
 
@@ -44,7 +44,7 @@ The weights and the package code are those of 0.2.0. This release corrects the a
 
 - **Merging the vectors of a document**: 0.2.0 advised against keeping a third of the vectors. The loss came from merging the document prompt with the text. With the first four vectors kept apart (`HierarchicalTokenPooling(pool_factor=2, num_protected_tokens=4)` in Sentence Transformers), the published model's mean at 512 tokens falls by 0.003 with half the vectors and by 0.010 with a third, instead of 0.009 and 0.062.
 - `examples/pooling`: scores stored vectors after `HierarchicalTokenPooling`, for any factor and any number of leading vectors kept apart.
-- [docs/reproduce.md](https://github.com/tkhshtsh0917/astilbe/blob/v1.0.0/docs/reproduce.md#merged-with-the-prompt-kept-apart) and [Smaller indexes](docs/guides/compression.md) have the steps, the values and the reason.
+- [docs/reproduce.md](https://github.com/tkhshtsh0917/astilbe/blob/v1.0.0/docs/reproduce.md#merged-with-the-prompt-kept-apart) and [Smaller indexes](https://tkhshtsh0917.github.io/astilbe/guides/compression/) have the steps, the values and the reason.
 
 ## 0.2.0 (2026-12-23)
 
