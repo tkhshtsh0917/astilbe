@@ -19,3 +19,50 @@ jobs:
           version: "2026.11.8"
       - run: mise run setup
       - run: mise run check
+  compatibility:
+    # The built wheel and sdist, each installed into an empty environment at the lowest and at the
+    # newest dependency versions allowed, then the tests against the installed package.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: ["whl", "tar.gz"]
+        bounds: ["lowest", "newest"]
+        include:
+          - bounds: "lowest"
+            python: "3.11"
+            extras: ""
+            constraints: "torch==2.6.0 transformers==5.0.0 sentence-transformers==6.3.0 datasets==3.0.0 pyarrow==17.0.0 numpy==2.0.0 scipy==1.13.0"
+          - bounds: "newest"
+            python: "3.13"
+            extras: "[eval,sparse]"
+            constraints: ""
+    env:
+      OMP_NUM_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5
+        with:
+          version: "2026.11.8"
+      - name: Build the wheel and the sdist
+        run: uv build --out-dir dist
+      - name: Install one of them into an empty environment
+        run: |
+          uv venv --python '${{ matrix.python }}' /tmp/venv
+          artifact=$(ls dist/*.'${{ matrix.artifact }}')
+          uv pip install --python /tmp/venv/bin/python --torch-backend=cpu --group dev "astilbe${{ matrix.extras }} @ file://$PWD/$artifact" ${{ matrix.constraints }}
+          uv pip freeze --python /tmp/venv/bin/python
+      - name: The installed package, not the checkout, is the one tested
+        run: /tmp/venv/bin/python -c "import astilbe, sys; print(astilbe.__version__, astilbe.__file__); sys.exit('site-packages' not in astilbe.__file__)"
+      - run: /tmp/venv/bin/astilbe --help
+      - name: The tests, from the unpacked sdist for the sdist, from the checkout for the wheel
+        run: |
+          if [ '${{ matrix.artifact }}' = tar.gz ]; then
+            mkdir /tmp/sdist && tar xzf dist/*.tar.gz -C /tmp/sdist --strip-components 1 && cd /tmp/sdist
+          fi
+          /tmp/venv/bin/pytest -q -p no:cacheprovider
