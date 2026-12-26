@@ -65,7 +65,7 @@ astilbe compress --set sets/faq --store stores/faq --arms none int8 binary pca64
 - `stores/train` is a store of training documents, so that the projection does not see the set it is measured on: `astilbe sets documents` takes them from a training file and `astilbe encode` stores them.
 - `--part NAME` compresses and scores one part of a merged set.
 
-For the published model, int8 vectors cost nothing ([the values](../reproduce.md#test-sets-measured-once)). Sign bits and PCA to 64 dimensions were tried on the development sets with its earlier weights only, and lost more than 0.03 there.
+For the published model, int8 vectors cost nothing ([the values](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/evaluation.md#the-test-sets)). Sign bits and PCA to 64 dimensions were tried on the development sets with its earlier weights only, and lost more than 0.03 there.
 
 ## In an approximate index
 
@@ -76,4 +76,15 @@ The values above come from exact scoring. [examples/plaid](https://github.com/tk
 | `index.py` | builds an index with a number of bits per component and ranks every query | fast-plaid |
 | `evaluate.py` | nDCG@10, the difference from exact scoring of the same vectors, the share of the exact top 10 found, the size of the index | astilbe |
 
-With the published model, 4 bits per component kept the mean of exact scoring at 512 tokens, and 2 bits with every vector gave a higher mean there than 4 bits with half the vectors, at about the same size ([the values](../reproduce.md#6-in-a-plaid-index)). The merged vectors in that comparison had the prompt merged with the text, which loses more than it has to; vectors merged with it kept apart were not measured in an index.
+For astilbe-ja-310m, the index to take is half as many vectors, with the prompt kept apart, at 4 bits per component. The change of nDCG@10 from exact scoring with every vector:
+
+| Index | 11 retrieval tasks, 512 tokens | long documents, 8,192 tokens | size against float16 vectors, 512 tokens |
+| --- | ---: | ---: | ---: |
+| every vector, 2 bits | −0.002 | −0.016 | 19% |
+| **half as many, 4 bits** | −0.003 | −0.007 | 18% |
+| a third as many, 4 bits | −0.010 | −0.016 | 13% |
+| half as many, 2 bits | −0.009 | −0.022 | 11% |
+
+- **At 4 bits, the index itself costs next to nothing**: at most 0.002 against exact scoring of the same vectors. What is lost is lost by merging, so the choice of `--pool-factor` can be made before an index is built.
+- **2 bits cost little at 512 tokens and more on long documents.** Measure them at the length your documents are read at.
+- The long documents are those of MultiLongDoc, with 816 queries. [All values and how they were measured](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/evaluation.md#in-a-plaid-index).

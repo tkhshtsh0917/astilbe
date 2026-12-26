@@ -58,7 +58,7 @@ Two terms come from one forward pass:
 
 `--contrastive-weight` and `--distill-weight` weigh them. The values are those of the losses built into Sentence Transformers.
 
-**Which terms to use** depends on the teacher and the data. For [astilbe-ja-310m](../reproduce.md#the-weight-of-the-contrastive-term), the teacher's scores alone (`--contrastive-weight 0`) were better on long documents, on queries with several conditions and on FAQ, and equal elsewhere. That is one encoder and one teacher: compare both on a development set of yours.
+**Which terms to use** depends on the teacher and the data. For [astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/training.md#the-weight-of-the-contrastive-term), the teacher's scores alone (`--contrastive-weight 0`) were better on long documents, on queries with several conditions and on FAQ, and equal elsewhere. That is one encoder and one teacher: compare both on a development set of yours.
 
 ## The run
 
@@ -68,7 +68,7 @@ Two terms come from one forward pass:
 - **`OUT/setup.txt`** records, before training, the modules, the prompts and the tokens of the first query and relevant document: look at it before a long run. `OUT/log_history.json` holds the loss and its two terms at every logged step.
 - `OUT` must not exist. A model whose weights are no longer finite is not saved: the command stops there.
 
-Longer is not always better: check several steps on [sets of your own](evaluate.md). The published model stops at a quarter of a pass, because its results on FAQ fell with every further step ([the values](../reproduce.md#the-checkpoint)).
+Longer is not always better: check several steps on [sets of your own](evaluate.md). The published model stops at a quarter of a pass, because its results on FAQ fell with every further step ([the values](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/training.md#the-checkpoint)).
 
 ## A dense model on the same rows
 

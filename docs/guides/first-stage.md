@@ -25,7 +25,7 @@ Exact MaxSim compares the query with every token of every document, which is too
 - **Why some means are higher than exact scoring**: a first stage also leaves out documents that astilbe ranks too high. Most of this comes from one task, MultiLongDoc.
 - **Largest fall on one task** at these numbers: 0.113 for BM25 (Mintaka), 0.018 for the dense model (JaCWIR), and at most 0.012 for the others.
 
-[The case study](../reproduce.md#7-behind-a-first-stage) has the values of each task. For English, [Martinico et al.](https://arxiv.org/abs/2601.05200) report a similar number: with a learned sparse first stage, 20 to 50 candidates are enough for ColBERTv2.
+[The evaluation of the model](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/evaluation.md#behind-a-first-stage) has the values of each task. For English, [Martinico et al.](https://arxiv.org/abs/2601.05200) report a similar number: with a learned sparse first stage, 20 to 50 candidates are enough for ColBERTv2.
 
 ## Rank the candidates
 

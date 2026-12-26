@@ -17,4 +17,4 @@ Each part of astilbe follows a paper or a model card, or is this project's own c
 | Mean vector as a first stage: taking out the mean that all texts share | the common mean of word vectors in All-but-the-Top (Mu and Viswanath, [arXiv 1702.01417](https://arxiv.org/abs/1702.01417)) | the mean of a text's token vectors; documents and queries each lose their own mean; no other direction is removed |
 | Learned sparse first stage, exact MaxSim over few candidates | for ColBERTv2 in English, Martinico et al. ([arXiv 2601.05200](https://arxiv.org/abs/2601.05200)) | adding the first stage's score |
 
-The settings of the published model are in [the case study](../reproduce.md).
+The settings of the published model are in [its repository](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/training.md).

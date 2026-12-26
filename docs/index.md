@@ -61,11 +61,11 @@ A multi-vector model keeps one vector per token of a text and scores a query aga
 
     [:octicons-arrow-right-24: Fuse with other models](guides/fusion.md)
 
--   :material-clipboard-check:{ .lg .middle } **A case study**
+-   :material-clipboard-check:{ .lg .middle } **An example model**
 
     ---
 
-    astilbe-ja-310m, a Japanese model made with this toolkit: the choice of the loss, the rules fixed beforehand, and every value measured on it.
+    astilbe-ja-310m, a Japanese model made with this toolkit: the commands, and where to find its training and every value measured on it.
 
     [:octicons-arrow-right-24: astilbe-ja-310m](reproduce.md)
 

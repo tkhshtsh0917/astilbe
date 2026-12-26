@@ -44,7 +44,7 @@ The weights and the package code are those of 0.2.0. This release corrects the a
 
 - **Merging the vectors of a document**: 0.2.0 advised against keeping a third of the vectors. The loss came from merging the document prompt with the text. With the first four vectors kept apart (`HierarchicalTokenPooling(pool_factor=2, num_protected_tokens=4)` in Sentence Transformers), the published model's mean at 512 tokens falls by 0.003 with half the vectors and by 0.010 with a third, instead of 0.009 and 0.062.
 - `examples/pooling`: scores stored vectors after `HierarchicalTokenPooling`, for any factor and any number of leading vectors kept apart.
-- [docs/reproduce.md](docs/reproduce.md#merged-with-the-prompt-kept-apart) and [Smaller indexes](docs/guides/compression.md) have the steps, the values and the reason.
+- [docs/reproduce.md](https://github.com/tkhshtsh0917/astilbe/blob/v1.0.0/docs/reproduce.md#merged-with-the-prompt-kept-apart) and [Smaller indexes](docs/guides/compression.md) have the steps, the values and the reason.
 
 ## 0.2.0 (2026-12-23)
 
@@ -66,7 +66,7 @@ New weights of [tkhshtsh0917/astilbe-ja-310m](https://huggingface.co/tkhshtsh091
 - `astilbe train --contrastive-weight`: the weight of the contrastive term; 0 trains on the teacher's scores alone, as the new weights were.
 - `astilbe fuse`, `fusion-summary` and `scoring-check` work without a dense model. `fusion-summary` compares gains with the seed spread of the new weights (0.0083 and 0.0094; 0.0028 and 0.0087 before), which changes no judgement: a gain also has to reach 0.01.
 - `examples/plaid`: stored vectors in a PLAID index (fast-plaid), compared with exact scoring. With 4 bits per component, the new weights keep the mean at 512 tokens.
-- [docs/reproduce.md](docs/reproduce.md) has the steps and values of the new weights, and the values of each checkpoint on the two selection sets separately. The steps of the earlier weights are in the [0.1.0 version of the page](https://github.com/tkhshtsh0917/astilbe/blob/v0.1.0/docs/reproduce.md).
+- [docs/reproduce.md](https://github.com/tkhshtsh0917/astilbe/blob/v1.0.0/docs/reproduce.md) has the steps and values of the new weights, and the values of each checkpoint on the two selection sets separately. The steps of the earlier weights are in the [0.1.0 version of the page](https://github.com/tkhshtsh0917/astilbe/blob/v0.1.0/docs/reproduce.md).
 
 ## 0.1.0 (2026-12-20)
 
@@ -76,5 +76,5 @@ The first release: the code that trained and measured [tkhshtsh0917/astilbe-ja-3
 - Choices: the selection score on two selection sets, and the rules that chose the loss after the pilot runs and the checkpoint.
 - Evaluation: JMTEB-lite with MTEB, task by task, at 512 and 8,192 tokens; summaries; vectors per document; a copy of a Stanford ColBERT checkpoint that Sentence Transformers loads as one.
 - Scoring from stored vectors: fusion with a sparse model, compression of document vectors, and a check that the stored scores give MTEB's values.
-- [docs/reproduce.md](docs/reproduce.md): the commands behind each figure of the model card, with the values they gave and what was and was not checked.
+- [docs/reproduce.md](https://github.com/tkhshtsh0917/astilbe/blob/v1.0.0/docs/reproduce.md): the commands behind each figure of the model card, with the values they gave and what was and was not checked.
 - The documentation site, <https://tkhshtsh0917.github.io/astilbe/>: install, use of the model, guides to each step, the sources of the recipe, and the reference of the command line and of the Python API.

@@ -31,7 +31,7 @@ z = z / z.max(dim=1, keepdim=True).values.clamp(min=1e-12)
 scores = m + 0.1 * z
 ```
 
-Use this weight for texts read at 512 tokens. μ = 0.1 was chosen on the two development sets of that length, and on the test sets it raised the mean at 512 tokens and lowered it at 8,192 ([the values](../reproduce.md#test-sets-measured-once)). With weights shared by both lengths, the development sets selected no fusion at all.
+Use this weight for texts read at 512 tokens. μ = 0.1 was chosen on the two development sets of that length, and on the test sets it raised the mean at 512 tokens and lowered it at 8,192 ([the values](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/evaluation.md#the-test-sets)). With weights shared by both lengths, the development sets selected no fusion at all.
 
 z depends on the documents searched, because each query's scores are divided by the largest of them:
 

@@ -15,7 +15,6 @@ nav = [
   { "Getting started" = [
     { "Install" = "getting-started/install.md" },
     { "Quickstart" = "getting-started/quickstart.md" },
-    { "Use astilbe-ja-310m" = "getting-started/use-the-model.md" },
     { "Upgrading" = "getting-started/upgrade.md" },
   ] },
   { "Guides" = [
@@ -26,7 +25,7 @@ nav = [
     { "Fuse with other models" = "guides/fusion.md" },
     { "Score from stored vectors" = "guides/stored-vectors.md" },
   ] },
-  { "Case study" = [
+  { "Example model" = [
     { "astilbe-ja-310m" = "reproduce.md" },
   ] },
   { "Reference" = [

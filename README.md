@@ -77,7 +77,7 @@ astilbe compress --set sets/faq --store stores/faq-half --arms none int8 binary 
 
 ## A model made with it
 
-[astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m) is a Japanese model of 310 million parameters. On the 11 retrieval tasks of JMTEB-lite, at 512 tokens, its mean nDCG@10 is 0.748. [The case study](https://tkhshtsh0917.github.io/astilbe/reproduce/) shows how it was made and what was measured on it: the choice of the loss, fusion, merged vectors, a PLAID index and first stages.
+[astilbe-ja-310m](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m) is a Japanese model of 310 million parameters. On the 11 retrieval tasks of JMTEB-lite, at 512 tokens, its mean nDCG@10 is 0.748. Its repository has [how it was trained](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/training.md) and [what was measured on it](https://huggingface.co/tkhshtsh0917/astilbe-ja-310m/blob/main/docs/evaluation.md): other models, fusion, merged vectors, a PLAID index and first stages.
 
 ## Status
 
