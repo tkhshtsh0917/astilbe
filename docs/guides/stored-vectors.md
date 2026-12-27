@@ -30,6 +30,21 @@ Merging scores several sets against one corpus. When two sets have the same docu
 - A store records the model, the set and the settings it was made with, as the paths were given: pass relative paths.
 - `--kind` has to be the kind the model was saved as. An encoder that was never trained as a multi-vector model is refused: its projection would be random.
 
+### Prompts
+
+Queries and documents get the prompts saved with the model. Some models are published without them and name them only on their card, [ruri-v3-310m](https://huggingface.co/cl-nagoya/ruri-v3-310m) for one. Such a model is encoded without prompts and nothing stops, but its vectors are not those its card reports on. The line that `astilbe encode` prints, and `settings.json` in the store, show the `prompts` it used. If they are empty and the card names some, save a copy of the model that holds them and pass its folder as `--model`:
+
+```python
+from sentence_transformers import SentenceTransformer
+
+prompts = {"query": "検索クエリ: ", "document": "検索文書: "}
+SentenceTransformer("cl-nagoya/ruri-v3-310m", prompts=prompts).save_pretrained("models/ruri-v3-310m")
+```
+
+`astilbe evaluate` reads prompts the same way. `astilbe mteb` takes those of MTEB's own entry for a dense model named by its id on the Hub, and the saved ones for a local folder.
+
+### Fewer vectors
+
 [`astilbe pool`](compression.md#fewer-vectors) makes a store with fewer vectors from a store. It is read by every command here like any other.
 
 ## Score matrices

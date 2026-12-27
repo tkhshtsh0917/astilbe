@@ -16,7 +16,7 @@ A title is put before its text, with a space. Queries without a relevant documen
 astilbe evaluate --model runs/model/final --sets sets/faq sets/manuals --out out/final.json
 ```
 
-Every query is scored against the whole corpus, by MaxSim. The result holds nDCG@10 of each set, the value of each query and the mean over the sets. `--document-length` and `--query-length` override the lengths the model was saved with, `--kind dense` evaluates a dense model by cosine (a model is read as the kind it was saved as, or refused), and `--scores` takes a matrix of [stored scores](stored-vectors.md#score-matrices) instead of a model.
+Every query is scored against the whole corpus, by MaxSim. The result holds nDCG@10 of each set, the value of each query and the mean over the sets. `--document-length` and `--query-length` override the lengths the model was saved with, `--kind dense` evaluates a dense model by cosine (a model is read as the kind it was saved as, or refused, and with [the prompts saved with it](stored-vectors.md#prompts)), and `--scores` takes a matrix of [stored scores](stored-vectors.md#score-matrices) instead of a model.
 
 To choose a checkpoint, a temperature or a weight, use sets that are not the ones you report. Different kinds of queries can move in opposite directions, so keep one set per kind and look at each, not at the mean alone.
 
